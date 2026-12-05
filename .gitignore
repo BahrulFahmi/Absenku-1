@@ -1,0 +1,16 @@
+# Dependensi & hasil build
+node_modules/
+dist/
+
+# File kerja lokal (tidak dipakai aplikasi)
+.claude/
+.taste-skill/
+assets/
+public/arsip/
+
+# Lingkungan & log
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
