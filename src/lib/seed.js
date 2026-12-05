@@ -17,7 +17,7 @@ export function seed() {
     settings: {
       company: '', appName: 'AbsenKu', tz: 'Asia/Makassar', theme: 'teduh',
       wa: {
-        enabled: true, sender: '', endpoint: '',
+        enabled: true, sender: '', connected: false, keyHint: '',
         events: { checkIn: true, checkOut: true, requestNew: true, requestDecision: true },
         templates: { ...WA_TEMPLATES },
       },

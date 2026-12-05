@@ -109,7 +109,7 @@ async function fetchDb() {
   for (const d of dirRes.data || []) {
     if (!empIds.has(d.id)) {
       db.employees.push({ id: d.id, nik: d.nik, name: d.name, deptId: d.dept_id, posId: d.pos_id, supervisorId: d.supervisor_id,
-        active: d.active, shiftId: d.shift_id, locationIds: [], email: '', phone: '', address: '', _dir: true });
+        active: d.active, shiftId: d.shift_id, locationIds: [], email: '', phone: d.phone || '', address: '', _dir: true });
     }
     if (d.user_id && !userIds.has(d.user_id)) {
       db.users.push({ id: d.user_id, username: '', employeeId: d.id, roles: d.is_hr ? ['employee', 'admin'] : ['employee'],
@@ -167,6 +167,13 @@ function applyReturned(t, rows) {
     const o = list.find((x) => x.id === row.id);
     if (o) Object.assign(o, fromRow(t, row));
   }
+}
+
+/** Objek cache yang sudah diubah server (mis. Edge Function): samakan salinan server agar tidak dikirim ulang. */
+export function acceptServer(key, obj) {
+  const t = TABLES.find((x) => x.key === key);
+  const m = snap.get(key);
+  if (t && m && m.has(obj.id)) m.set(obj.id, clone(toRow(t, obj)));
 }
 
 async function doFlush() {

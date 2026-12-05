@@ -1,13 +1,13 @@
-// Notifikasi WhatsApp dari nomor perusahaan.
+// Notifikasi WhatsApp dari nomor perusahaan, lewat Watzap.id atau Fonnte.
 //
 // Alur: setiap kejadian (absen masuk/pulang, pengajuan baru, keputusan pengajuan) membuat pesan
 // dari template lalu memasukkannya ke "kotak keluar" (db.waOutbox).
-//   - Jika settings.wa.endpoint diisi, pesan dikirim ke endpoint itu (POST JSON {to, text, event}).
-//     Endpoint adalah server milik perusahaan yang memegang token WhatsApp Business API
-//     (lihat server/wa-gateway.mjs). Token TIDAK PERNAH disimpan di browser.
-//   - Jika kosong, pesan tercatat sebagai "Simulasi" dan admin dapat mengirimnya manual lewat wa.me.
+//   - Jika penyedia sudah dihubungkan (settings.wa.connected), pesan disimpan ke server lalu
+//     Edge Function wa-send mengirimnya. Kunci penyedia hanya ada di server, TIDAK PERNAH di browser.
+//   - Jika belum, pesan tercatat sebagai "Simulasi" dan admin dapat mengirimnya manual lewat wa.me.
 import { store, save } from './store.js';
 import { uid } from './utils.js';
+import { sb, flush, acceptServer } from './sync.js';
 
 export const WA_EVENTS = [
   ['checkIn', 'Absen masuk', 'Karyawan'],
@@ -43,20 +43,24 @@ export function waLink(to, text) {
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 }
 
-async function deliver(msg, endpoint) {
+const pending = new WeakMap();
+/** Promise hasil kirim sebuah pesan (untuk menunggu di layar uji). */
+export const waResult = (msg) => pending.get(msg) || Promise.resolve(msg);
+
+async function deliver(msg) {
   try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: msg.to, text: msg.text, event: msg.event }),
-    });
-    msg.status = res.ok ? 'Terkirim' : 'Gagal';
-    msg.error = res.ok ? '' : `HTTP ${res.status}`;
-  } catch (e) {
-    msg.status = 'Gagal';
-    msg.error = 'Server WhatsApp tidak dapat dihubungi';
+    await flush(); // baris harus sudah ada di server sebelum wa-send membacanya
+    const { data, error } = await sb.functions.invoke('wa-send', { body: { action: 'send', id: msg.id } });
+    let err = '';
+    if (error) { try { err = (await error.context.json())?.error || ''; } catch { /* bukan JSON */ } }
+    if (error || !data) Object.assign(msg, { status: 'Gagal', error: err || 'Server WhatsApp tidak dapat dihubungi' });
+    else Object.assign(msg, { status: data.status, error: data.error || '', sentAt: data.sentAt || null });
+  } catch {
+    Object.assign(msg, { status: 'Gagal', error: 'Server WhatsApp tidak dapat dihubungi' });
   }
+  acceptServer('waOutbox', msg); // status sudah ditulis server; jangan dikirim ulang dari browser
   save();
+  return msg;
 }
 
 // Dipanggil dari api.js. Tidak pernah melempar error: notifikasi gagal tidak boleh membatalkan absen.
@@ -68,11 +72,11 @@ export function queueWA(event, person, vars) {
   const text = render(W.templates?.[event] || WA_TEMPLATES[event], { perusahaan: S.company || S.appName, aplikasi: S.appName, ...vars });
   const msg = {
     id: uid('wa'), at: new Date().toISOString(), event, to, toName: person?.name || '—', text,
-    status: !to ? 'Nomor kosong' : W.endpoint ? 'Mengirim' : 'Simulasi', error: '',
+    status: !to ? 'Nomor kosong' : W.connected ? 'Mengirim' : 'Simulasi', error: '',
   };
   store.db.waOutbox = store.db.waOutbox || [];
   store.db.waOutbox.unshift(msg);
   if (store.db.waOutbox.length > 500) store.db.waOutbox.length = 500;
-  if (to && W.endpoint) deliver(msg, W.endpoint);
+  if (to && W.connected) pending.set(msg, deliver(msg));
   return msg;
 }

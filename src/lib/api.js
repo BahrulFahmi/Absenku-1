@@ -885,9 +885,6 @@ export function saveWASettings(d, fd) {
   const W = db().settings.wa;
   const sender = String(d.sender || '').trim();
   if (sender && !normalizePhone(sender)) fail('Nomor WhatsApp perusahaan tidak valid. Contoh: 0812-3456-7890.');
-  const endpoint = String(d.endpoint || '').trim();
-  if (endpoint && !/^https?:\/\/[^\s]+$/.test(endpoint)) fail('Alamat server WhatsApp harus diawali http:// atau https://');
-  if (endpoint.startsWith('http://') && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(endpoint)) fail('Gunakan https:// untuk server WhatsApp (kecuali localhost).');
   const templates = {};
   for (const [k, label] of WA_EVENTS) {
     const t = String(d['tpl_' + k] || '').trim();
@@ -896,7 +893,8 @@ export function saveWASettings(d, fd) {
     templates[k] = t;
   }
   const events = Object.fromEntries(WA_EVENTS.map(([k]) => [k, fd.getAll('events').includes(k)]));
-  Object.assign(W, { enabled: d.enabled === 'on', sender: normalizePhone(sender), endpoint, events, templates });
+  Object.assign(W, { enabled: d.enabled === 'on', sender: normalizePhone(sender), events, templates });
+  delete W.endpoint;
   audit('Ubah pengaturan WhatsApp', 'WhatsApp', `${W.enabled ? 'aktif' : 'nonaktif'} · ${Object.keys(events).filter((k) => events[k]).join(', ') || 'tanpa kejadian'}`);
   save();
 }
@@ -905,18 +903,40 @@ export function resetWATemplate(key) {
   db().settings.wa.templates[key] = WA_TEMPLATES[key];
   save();
 }
-export function testWA(phone) {
+export const WA_PROVIDERS = { watzap: 'Watzap', fonnte: 'Fonnte' };
+/** Hubungkan penyedia WhatsApp: kunci diperiksa ke penyedia dulu, lalu disimpan di server (tidak di browser).
+ *  Watzap butuh API key + number key; Fonnte cukup token perangkat. */
+export async function connectWA(provider, apiKey, numberKey) {
+  guard('settings.manage');
+  if (!WA_PROVIDERS[provider]) fail('Pilih penyedia WhatsApp.');
+  const name = WA_PROVIDERS[provider];
+  const api_key = String(apiKey || '').trim(), number_key = provider === 'watzap' ? String(numberKey || '').trim() : '';
+  if (!api_key) fail(provider === 'fonnte' ? 'Token Fonnte wajib diisi.' : 'API key Watzap wajib diisi.');
+  if (provider === 'watzap' && !number_key) fail('Number key Watzap wajib diisi.');
+  if (/\s/.test(api_key + number_key)) fail('Kunci tidak boleh mengandung spasi.');
+  const r = await callFn('wa-send', { action: 'check', provider, api_key, number_key }, `Gagal memeriksa kunci ${name}. Coba lagi.`);
+  if (!r?.ok) fail(r?.error || `Kunci ${name} ditolak.`);
+  await settle();
+  const { error } = await sb.rpc('wa_secret_set', { provider, api_key, number_key });
+  if (error) fail(error.message || `Gagal menyimpan kunci ${name}.`);
+  await loadAll();
+}
+export async function disconnectWA() {
+  guard('settings.manage');
+  await settle();
+  const { error } = await sb.rpc('wa_secret_clear');
+  if (error) fail(error.message || 'Gagal memutuskan WhatsApp.');
+  await loadAll();
+}
+/** Kirim pesan uji langsung lewat Watzap. Tidak masuk kotak keluar. */
+export async function testWA(phone) {
   guard('settings.manage');
   if (!normalizePhone(phone)) fail('Nomor tujuan tidak valid.');
-  const W = db().settings.wa;
-  const was = { ...W.events }, en = W.enabled;
-  W.enabled = true; W.events = { ...W.events, test: true };
-  W.templates.test = 'Pesan uji dari {aplikasi}. Jika pesan ini sampai, notifikasi WhatsApp sudah tersambung.';
-  const msg = queueWA('test', { name: 'Uji coba', phone }, {});
-  W.events = was; W.enabled = en; delete W.templates.test;
+  if (!db().settings.wa?.connected) fail('Hubungkan Watzap atau Fonnte dulu.');
+  const r = await callFn('wa-send', { action: 'test', phone }, 'Gagal mengirim pesan uji. Coba lagi.');
+  if (!r?.ok) fail(r?.error || 'Pesan uji gagal dikirim.');
   audit('Uji WhatsApp', 'WhatsApp', phone);
   save();
-  return msg;
 }
 export function markWASent(id) {
   guard('settings.manage');
