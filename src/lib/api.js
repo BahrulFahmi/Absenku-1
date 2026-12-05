@@ -24,7 +24,7 @@ function emptyDb(pub) {
   return {
     version: 3, settings: { ...DEFAULT_SETTINGS, ...(pub || {}) }, rolePerms: {},
     departments: [], positions: [], locations: [], shifts: [], holidays: [], employees: [], users: [], attendance: [],
-    requests: [], payroll: [], announcements: [], notifications: [], audit: [], leads: [], waOutbox: [],
+    requests: [], payroll: [], announcements: [], notifications: [], audit: [], waOutbox: [],
   };
 }
 let publicSettings = null;
@@ -962,31 +962,6 @@ export function togglePerm(role, perm) {
   audit('Ubah permission', `Role ${role}`, `${has ? 'Cabut' : 'Beri'} ${perm}`);
   save();
 }
-/* ---------- Prospek dari halaman promosi (publik, tanpa login) ---------- */
-let lastLead = 0;
-export function saveLead(d) {
-  if (Date.now() - lastLead < 10000) fail('Mohon tunggu sebentar sebelum mengirim lagi.');
-  const v = {
-    name: String(d.name || '').trim(), company: String(d.company || '').trim(), contact: String(d.contact || '').trim(),
-    size: String(d.size || ''), message: String(d.message || '').trim().slice(0, 1000),
-  };
-  if (v.name.length < 3) fail('Nama minimal 3 karakter.');
-  if (v.company.length < 2) fail('Nama perusahaan wajib diisi.');
-  if (!v.contact) v.contact = 'via WhatsApp';
-  else if (!EMAIL_RE.test(v.contact) && !/^[0-9+\-\s]{8,20}$/.test(v.contact)) fail('Isi email atau nomor WhatsApp yang valid.');
-  db().leads.unshift({ id: uid('ld'), ...v, status: 'Baru', createdAt: nowIso() });
-  lastLead = Date.now();
-  save();
-}
-export function setLeadStatus(id, status) {
-  guard('settings.manage');
-  const l = db().leads.find((x) => x.id === id);
-  if (!l) fail('Data tidak ditemukan.');
-  l.status = status;
-  audit('Ubah status prospek', `Prospek ${l.company}`, status);
-  save();
-}
-
 export function setUserRole(userId, role, on) {
   guard('settings.manage');
   const u = db().users.find((x) => x.id === userId);

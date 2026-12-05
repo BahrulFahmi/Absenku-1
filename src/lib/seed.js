@@ -51,7 +51,7 @@ export function seed() {
       { id: 'h2', date: '2026-12-25', name: 'Hari Raya Natal' },
       { id: 'h3', date: '2027-01-01', name: 'Tahun Baru Masehi' },
     ],
-    employees: [], users: [], attendance: [], requests: [], payroll: [], announcements: [], notifications: [], audit: [], leads: [], waOutbox: [],
+    employees: [], users: [], attendance: [], requests: [], payroll: [], announcements: [], notifications: [], audit: [], waOutbox: [],
   };
   store.db = S;
 

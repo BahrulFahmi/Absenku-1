@@ -87,7 +87,7 @@ async function fetchDb() {
   if (setRes.error) throw setRes.error;
   if (dirRes.error) throw dirRes.error;
 
-  const db = { version: 3, settings: setRes.data.data, rolePerms: setRes.data.role_perms, leads: [], trash: [] };
+  const db = { version: 3, settings: setRes.data.data, rolePerms: setRes.data.role_perms, trash: [] };
   // Data di Tempat Sampah dipisah: tidak tampil di daftar biasa dan tidak ikut disinkronkan.
   TABLES.forEach((t, i) => {
     db[t.key] = [];

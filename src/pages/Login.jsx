@@ -1,16 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { store } from '../lib/store.js';
 import * as api from '../lib/api.js';
-import { SHOW_DEMO_ACCOUNTS, SHOW_LANDING } from '../config.js';
 import { FormError, Icon, useSubmit, BrandMark } from '../components/ui.jsx';
 import { deviceInfo } from '../lib/device.js';
-
-const DEMO = [
-  ['Karyawan', 'budi@nusantara.co.id', 'budi1234', '111111'],
-  ['Atasan', 'rudi@nusantara.co.id', 'rudi1234', '222222'],
-  ['Admin HR', 'rina@nusantara.co.id', 'admin1234', '333333'],
-  ['Super Admin', 'super@nusantara.co.id', 'super1234', '444444'],
-];
 
 // Enam kotak PIN. Nilai disimpan di satu <input name="pin"> tersembunyi agar form tetap sederhana.
 function PinBoxes({ value, onChange, onComplete }) {
@@ -78,28 +70,15 @@ export default function Login() {
   const switchTo = (m) => { setMethod(m); setError(''); setPin(''); };
   useEffect(() => { (formRef.current?.id || formRef.current?.querySelector('.pin-box'))?.focus(); }, [method]);
   const submitNow = () => formRef.current?.requestSubmit();
-  const fill = (acc) => {
-    const f = formRef.current;
-    if (f.id) f.id.value = acc[1];
-    if (method === 'pin') setPin(acc[3]); else f.password.value = acc[2];
-    setError('');
-  };
   return (
     <div className="login-wrap">
       <main className="login-card">
         <div className="login-brand">
           <BrandMark />
           <strong>{S.appName}</strong>
-          {SHOW_LANDING && <a href="#/" className="login-back">Beranda</a>}
         </div>
         <h1 className="login-title">{method === 'pin' ? 'Masukkan PIN Anda' : 'Masuk dengan email'}</h1>
         <p className="login-sub">{method === 'pin' ? 'PIN 6 angka dari HR. Tidak perlu email atau ID karyawan.' : 'Gunakan email kantor dan kata sandi Anda.'}</p>
-        {SHOW_DEMO_ACCOUNTS && (
-          <div className="demo-note" role="note">
-            <Icon n="shield" />
-            <span><b>Versi demo.</b> Hanya untuk melihat fitur karyawan dan HR. Data contoh, tersimpan di browser ini saja, dan tidak untuk dipakai operasional. Pilih akun demo di bawah.</span>
-          </div>
-        )}
 
         <form ref={formRef} onSubmit={onSubmit} noValidate className="login-form" key={method}>
           {method === 'password' && (
@@ -128,16 +107,6 @@ export default function Login() {
           {method === 'pin' && <p className="hint">Belum punya PIN atau lupa? Minta HR membuatkan PIN baru.</p>}
         </div>
 
-        {SHOW_DEMO_ACCOUNTS && (
-          <details className="demo-box" open>
-            <summary>Akun demo: klik untuk mengisi otomatis</summary>
-            {DEMO.map((acc) => (
-              <button key={acc[1]} type="button" className="demo-acc" onClick={() => fill(acc)}>
-                <span>{acc[0]}</span><span className="muted">{acc[1].split('@')[0]} · {method === 'pin' ? acc[3] : acc[2]}</span>
-              </button>
-            ))}
-          </details>
-        )}
       </main>
     </div>
   );

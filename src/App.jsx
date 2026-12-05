@@ -2,11 +2,9 @@ import { useEffect } from 'react';
 import { store } from './lib/store.js';
 import * as api from './lib/api.js';
 import { me, can, portalOk, adminHome } from './lib/rbac.js';
-import { SHOW_LANDING } from './config.js';
 import { applyTheme } from './lib/theme.js';
 import { useStore, useUI } from './components/ui.jsx';
 import { useRoute, go, Redirect } from './components/router.jsx';
-import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
 import EmployeeApp from './pages/employee/EmployeeApp.jsx';
 import AdminApp from './pages/admin/AdminApp.jsx';
@@ -33,9 +31,6 @@ export default function App() {
     return () => { clearInterval(i); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', onVis); };
   }, []);
 
-
-  // Halaman promosi publik di "/".
-  if (route === '' && SHOW_LANDING) return <Landing />;
 
   if (!api.configured) {
     return (
