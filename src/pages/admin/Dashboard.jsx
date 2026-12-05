@@ -4,36 +4,6 @@ import { dayStatus, isWorkday, empName, locName, deptName } from '../../lib/doma
 import { Badge, Empty, useStore } from '../../components/ui.jsx';
 import { can } from '../../lib/rbac.js';
 
-// Semua aturan kerja bisa disesuaikan HR. Kartu ini menunjukkan di mana mengaturnya.
-const CUSTOM = [
-  ['jadwal', 'shift.manage', 'Jam kerja & istirahat', 'Jam masuk–pulang, jendela check-in, toleransi terlambat, pulang cepat, istirahat, hari kerja, hari libur.'],
-  ['penggajian', 'payroll.manage', 'Lembur & potongan', 'Minimal dan maksimal lembur, pengali lembur, denda telat, jam & hari kerja per bulan, BPJS, PPh.'],
-  ['lokasi', 'location.manage', 'Lokasi & radius', 'Titik kantor di peta, radius absen, karyawan yang boleh absen di sana.'],
-  ['pengaturan', 'settings.manage', 'Aturan sistem', 'Zona waktu, batas akurasi GPS, kuota cuti, batas sesi login, wajib selfie, tema warna.'],
-  ['whatsapp', 'settings.manage', 'Pesan WhatsApp', 'Nomor pengirim, kapan pesan dikirim, dan isi setiap template.'],
-];
-
-function CustomCard() {
-  const items = CUSTOM.filter(([, p]) => can(p));
-  if (!items.length) return null;
-  return (
-    <section className="card custom-card">
-      <div className="custom-head">
-        <span className="custom-tag">Bisa diatur penuh</span>
-        <h2>Semua aturannya ikut cara kerja kantormu</h2>
-        <p className="muted">Tidak ada angka yang dikunci. Jam shift, istirahat, toleransi telat, lembur, radius, sampai isi pesan WhatsApp bisa diubah kapan saja. Perubahan berlaku untuk absen berikutnya dan tercatat di Audit Log.</p>
-      </div>
-      <div className="custom-grid">
-        {items.map(([k, , t, d]) => (
-          <a key={k} href={`#/a/${k}`} className="custom-item">
-            <strong>{t}</strong><span>{d}</span><em>Atur</em>
-          </a>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function BarChart({ days }) {
   const W = 640, H = 210, pl = 30, pb = 26, pt = 10;
   const max = Math.max(1, ...days.map((x) => x.on + x.late + x.abs));
@@ -130,7 +100,6 @@ export default function Dashboard() {
       <div className="stats">
         {tiles.map(([k, v, s]) => <div key={k} className="stat"><div className="k">{k}</div><div className="v">{v}</div><div className="s">{s}</div></div>)}
       </div>
-      <CustomCard />
       <div className="cols cols-3">
         <section className="card">
           <div className="card-head"><h2>Kehadiran 14 hari terakhir</h2><span className="muted small">s/d {dDate(day)}</span></div>
