@@ -8,7 +8,7 @@ import {
 } from './utils.js';
 import {
   emp, dept, pos, loc, shift, empName, recOf, isWorkday, recomputeStatus, leaveRemaining, approverEmp,
-  calcRecord, recalc, empStats, breakAllowed, workDur, REQ_TYPES, LEAVE_TYPES, CORR_KINDS,
+  calcRecord, recalc, empStats, breakAllowed, workDur, otMinOf, REQ_TYPES, LEAVE_TYPES, CORR_KINDS,
 } from './domain.js';
 import { me, myEmp, can, guard, canDecide, actorName, ROLES, isSuper } from './rbac.js';
 import { queueWA, normalizePhone, WA_TEMPLATES, WA_EVENTS } from './wa.js';
@@ -319,15 +319,10 @@ export async function createRequest(d) {
   const reason = String(d.reason || '').trim();
   if (reason.length < 5) fail('Alasan minimal 5 karakter.');
   let startTime = '', endTime = '', correction = null;
-  if (type === 'Lembur' || type === 'Izin Keluar Kantor') {
+  if (type === 'Izin Keluar Kantor') {
     startTime = d.startTime; endTime = d.endTime;
     if (!startTime || !endTime) fail('Jam mulai dan jam selesai wajib diisi.');
     if (endTime <= startTime) fail('Jam selesai harus setelah jam mulai.');
-    if (type === 'Lembur') {
-      const S = db().settings, m = toMin(endTime) - toMin(startTime);
-      if (m < (S.otMinM ?? 30)) fail(`Lembur minimal ${S.otMinM ?? 30} menit.`);
-      if (m > (S.otMaxH ?? 4) * 60) fail(`Lembur maksimal ${S.otMaxH ?? 4} jam per hari.`);
-    }
   }
   if (type === 'Koreksi Absensi') {
     if (start > ymd()) fail('Koreksi hanya untuk hari ini atau tanggal yang sudah lewat.');
@@ -664,7 +659,7 @@ export function saveShift(d, fd, id) {
   guard('shift.manage');
   const v = {
     name: String(d.name || '').trim(), start: d.start, end: d.end, open: d.open, close: d.close,
-    tolerance: Number(d.tolerance), earlyTol: Number(d.earlyTol || 0), breakTol: Number(d.breakTol || 0), breakStart: d.breakStart, breakEnd: d.breakEnd, days: fd.getAll('days').map(Number).sort(), active: d.active === 'on',
+    tolerance: Number(d.tolerance), earlyTol: Number(d.earlyTol || 0), breakTol: Number(d.breakTol || 0), breakMin: Number(d.breakMin || 0), breakStart: '', breakEnd: '', days: fd.getAll('days').map(Number).sort(), active: d.active === 'on',
   };
   if (v.name.length < 2) fail('Nama shift wajib diisi.');
   if (![v.start, v.end, v.open, v.close].every((t) => TIME_RE.test(t || ''))) fail('Semua jam wajib diisi.');
@@ -673,13 +668,8 @@ export function saveShift(d, fd, id) {
   if (!(v.tolerance >= 0 && v.tolerance <= 240)) fail('Toleransi keterlambatan 0–240 menit.');
   if (!(v.earlyTol >= 0 && v.earlyTol <= 240)) fail('Toleransi pulang cepat 0–240 menit.');
   if (!(v.breakTol >= 0 && v.breakTol <= 120)) fail('Toleransi istirahat 0–120 menit.');
-  if (!v.breakStart && !v.breakEnd) { v.breakStart = ''; v.breakEnd = ''; } // shift tanpa istirahat
-  else {
-    if (!TIME_RE.test(v.breakStart || '') || !TIME_RE.test(v.breakEnd || '')) fail('Isi jam mulai dan selesai istirahat, atau kosongkan keduanya.');
-    if (toMin(v.breakEnd) <= toMin(v.breakStart)) fail('Jam selesai istirahat harus setelah jam mulai istirahat.');
-    if (toMin(v.breakStart) < toMin(v.start) || toMin(v.breakEnd) > toMin(v.end)) fail('Jam istirahat harus berada di dalam jam kerja.');
-    if (toMin(v.breakEnd) - toMin(v.breakStart) > 180) fail('Durasi istirahat maksimal 3 jam.');
-  }
+  // Istirahat tanpa jam tetap: karyawan bebas memilih kapan, asal tidak melebihi durasi ini.
+  if (!(Number.isInteger(v.breakMin) && v.breakMin >= 0 && v.breakMin <= 180)) fail('Durasi istirahat 0–180 menit (0 = tanpa istirahat).');
   if (!v.days.length) fail('Pilih minimal satu hari kerja.');
   if (id) {
     const s = shift(id);
@@ -787,15 +777,22 @@ export function editPayRecord(periodId, empId, d) {
 export function savePayrollSettings(d) {
   guard('payroll.manage');
   const v = {
-    lateFine: Number(d.lateFine), bpjsRate: Number(d.bpjsRate), taxRate: Number(d.taxRate), overtimeRate: Number(d.overtimeRate),
-    monthHours: Number(d.monthHours), monthDays: Number(d.monthDays), otMaxH: Number(d.otMaxH), otMinM: Number(d.otMinM),
+    lateFine: Number(d.lateFine), bpjsRate: Number(d.bpjsRate), taxRate: Number(d.taxRate), overtimeRate: d.otMode === 'nominal' ? Number(db().settings.overtimeRate || 1.5) : Number(d.overtimeRate),
+    dayHours: Number(d.dayHours), monthDays: Number(d.monthDays), otMaxH: Number(d.otMaxH), otMinM: Number(d.otMinM),
+    otMode: d.otMode === 'nominal' ? 'nominal' : 'kali',
+    otPay: d.otMode === 'nominal' ? Number(d.otPay) : Number(db().settings.otPay || 0),
+    lateMode: d.lateMode === 'blok' ? 'blok' : 'kejadian', lateBlock: d.lateMode === 'blok' ? Number(d.lateBlock) : Number(db().settings.lateBlock || 15),
   };
   if (!(v.lateFine >= 0)) fail('Denda keterlambatan tidak valid.');
+  if (!(Number.isInteger(v.lateBlock) && v.lateBlock >= 1 && v.lateBlock <= 120)) fail('Kelipatan menit denda 1–120 menit.');
   if (!(v.bpjsRate >= 0 && v.bpjsRate <= 20)) fail('Tarif BPJS 0–20%.');
   if (!(v.taxRate >= 0 && v.taxRate <= 35)) fail('Tarif pajak 0–35%.');
   if (!(v.overtimeRate >= 1 && v.overtimeRate <= 4)) fail('Pengali lembur 1–4.');
-  if (!(v.monthHours >= 100 && v.monthHours <= 250)) fail('Jam kerja per bulan 100–250 jam.');
-  if (!(v.monthDays >= 15 && v.monthDays <= 31)) fail('Hari kerja per bulan 15–31 hari.');
+  if (v.otMode === 'nominal' && !(v.otPay > 0)) fail('Isi upah lembur per jam (Rp).');
+  if (!(v.dayHours >= 1 && v.dayHours <= 24)) fail('Jam kerja per hari 1–24 jam.');
+  if (!(Number.isInteger(v.monthDays) && v.monthDays >= 1 && v.monthDays <= 31)) fail('Hari kerja per bulan 1–31 hari.');
+  // Pembagi upah/jam ditentukan perusahaan: jam kerja per hari × hari kerja per bulan.
+  v.monthHours = Math.round(v.dayHours * v.monthDays * 100) / 100;
   if (!(v.otMaxH >= 1 && v.otMaxH <= 12)) fail('Maksimal lembur per hari 1–12 jam.');
   if (!(v.otMinM >= 0 && v.otMinM <= 240)) fail('Minimal lembur 0–240 menit.');
   const S = db().settings;
@@ -1011,8 +1008,11 @@ export function reportData(F) {
       };
     case 'lembur':
       return {
-        cols: ['Tanggal', 'Nama', 'Jam', 'Durasi (jam)', 'Alasan', 'Status'],
-        rows: reqs((r) => r.type === 'Lembur').map((r) => [r.start, empName(r.employeeId), `${r.startTime}–${r.endTime}`, ((toMin(r.endTime) - toMin(r.startTime)) / 60).toFixed(1), r.reason, r.status]),
+        cols: ['Tanggal', 'Nama', 'Jadwal pulang', 'Check-out', 'Durasi lembur (jam)'],
+        rows: db().attendance
+          .filter((a) => ids.has(a.employeeId) && inRange(a.date) && otMinOf(a, emp(a.employeeId)) > 0)
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map((a) => [a.date, empName(a.employeeId), shift(a.shiftId)?.end || '—', hm(a.checkOut.at), (otMinOf(a, emp(a.employeeId)) / 60).toFixed(1)]),
       };
     case 'koreksi':
       return {

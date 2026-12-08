@@ -98,9 +98,9 @@ export default function Pengaturan() {
             <label className="field"><span>Nama aplikasi</span><input name="appName" defaultValue={S.appName} /></label>
             <label className="field"><span>Zona waktu</span>
               <select name="tz" defaultValue={S.tz}>
-                <option value="Asia/Jakarta">WIB · Asia/Jakarta</option>
-                <option value="Asia/Makassar">WITA · Asia/Makassar</option>
-                <option value="Asia/Jayapura">WIT · Asia/Jayapura</option>
+                <option value="Asia/Jakarta">WIB</option>
+                <option value="Asia/Makassar">WITA</option>
+                <option value="Asia/Jayapura">WIT</option>
               </select>
             </label>
             <label className="field"><span>Batas akurasi GPS (meter)</span><input type="number" name="accuracyLimit" defaultValue={S.accuracyLimit} /></label>
@@ -134,14 +134,14 @@ export default function Pengaturan() {
       </section>
 
       <section className="card">
-        <div className="card-head"><h2>Role &amp; permission</h2><span className="muted small">Dicek di setiap aksi, bukan hanya menu</span></div>
+        <div className="card-head"><h2>Peran &amp; hak akses</h2><span className="muted small">Berlaku di setiap aksi, bukan hanya menu</span></div>
         <div className="table-wrap">
           <table className="t perm-t">
-            <thead><tr><th>Permission</th>{ROLES.map((r) => <th key={r}>{ROLE_LABEL[r]}</th>)}</tr></thead>
+            <thead><tr><th>Hak akses</th>{ROLES.map((r) => <th key={r}>{ROLE_LABEL[r]}</th>)}</tr></thead>
             <tbody>
               {PERM_LIST.map(([p, label]) => (
                 <tr key={p}>
-                  <td>{label}<span className="sub">{p}</span></td>
+                  <td>{label}</td>
                   {ROLES.map((r) => (
                     <td key={r}>
                       <input type="checkbox" aria-label={`${label} untuk ${ROLE_LABEL[r]}`} checked={db.rolePerms[r].includes(p)} disabled={r === 'superadmin'}
@@ -156,7 +156,7 @@ export default function Pengaturan() {
       </section>
 
       <section className="card">
-        <div className="card-head"><h2>Akun &amp; role pengguna</h2></div>
+        <div className="card-head"><h2>Akun &amp; peran pengguna</h2></div>
         <div className="table-wrap">
           <table className="t perm-t">
             <thead><tr><th>Akun</th>{ROLES.map((r) => <th key={r}>{ROLE_LABEL[r]}</th>)}</tr></thead>

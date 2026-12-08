@@ -220,7 +220,7 @@ export default function Karyawan() {
         </div>
       ) : <div className="card"><Empty title="Tidak ada karyawan yang cocok." /></div>}
       <Pager page={page} total={list.length} per={PER} onPage={setPage} />
-      <p className="muted small mt">Data karyawan tidak dihapus permanen — gunakan nonaktifkan agar riwayat tetap terjaga.</p>
+      <p className="muted small mt">Karyawan yang keluar sebaiknya dinonaktifkan agar riwayat absen dan gajinya tetap ada. Hapus hanya untuk data yang salah input; data masuk ke Tempat Sampah dan masih bisa dipulihkan.</p>
     </>
   );
 }

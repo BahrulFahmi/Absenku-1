@@ -8,7 +8,12 @@ import { Empty, FormError, Icon, useStore, useSubmit, useUI } from '../../compon
 
 const SAMPLE = {
   nama: 'Nama Karyawan', atasan: 'Nama Atasan', jam: '08:04', lokasi: 'Kantor', jarak: '18 m', status: 'Tepat waktu',
-  durasi: '8j 02m', perusahaan: 'Nama Perusahaan', aplikasi: 'AbsenKu', jenis: 'Cuti', tanggal: '12 Des 2026', alasan: 'Acara keluarga', catatan: '\nCatatan: Selamat berlibur.',
+  durasi: '8j 02mnt', perusahaan: 'Nama Perusahaan', aplikasi: 'AbsenKu', jenis: 'Cuti', tanggal: '12 Des 2026', alasan: 'Acara keluarga', catatan: '\nCatatan: Selamat berlibur.',
+};
+// Contoh isi per jenis pesan, agar pratinjau masuk akal (jam pulang, status keputusan).
+const SAMPLE_BY = {
+  checkOut: { jam: '17:06' },
+  requestDecision: { status: 'disetujui' },
 };
 const PROVIDERS = [
   ['watzap', 'Watzap', 'API key + number key'],
@@ -39,7 +44,7 @@ function TemplateField({ k, label, to, value, onChange }) {
       </div>
       <div className="tpl-body">
         <textarea name={'tpl_' + k} rows="5" value={value.text} onChange={(ev) => onChange(ev.target.value)} aria-label={`Template ${label}`} />
-        <div className="wa-screen" aria-label="Pratinjau pesan"><Bubble text={render(value.text, SAMPLE)} meta="08:04" /></div>
+        <div className="wa-screen" aria-label="Pratinjau pesan"><Bubble text={render(value.text, { ...SAMPLE, ...SAMPLE_BY[k] })} meta={SAMPLE_BY[k]?.jam || '08:04'} /></div>
       </div>
       {value.text !== WA_TEMPLATES[k] && (
         <button type="button" className="link-btn small" onClick={() => { onChange(WA_TEMPLATES[k]); toast('Template awal dipulihkan. Klik Simpan untuk menerapkan.'); }}>Pulihkan template awal</button>

@@ -153,7 +153,7 @@ export default function Absen() {
     const m2 = s0 + span / 2;
     mid = `${pad(Math.floor(m2 / 60))}:${pad(Math.round(m2 % 60))}`;
     if (rec) { bar.left = pct(toMin(hm(rec.checkIn.at))); bar.width = Math.max(0, pct(rec.checkOut ? toMin(hm(rec.checkOut.at)) : minNow()) - bar.left); }
-    if (sh.breakStart) { bar.bL = pct(toMin(sh.breakStart)); bar.bW = pct(toMin(sh.breakEnd)) - bar.bL; }
+    if (rec?.breakStart) { bar.bL = pct(toMin(hm(rec.breakStart))); bar.bW = pct(rec.breakEnd ? toMin(hm(rec.breakEnd)) : minNow()) - bar.bL; }
   }
   const breakRun = !!(rec?.breakStart && !rec.breakEnd);
   const breakAct = async (k) => { try { await api.breakAction(k); toast(k === 'start' ? 'Istirahat dimulai. Tekan "Istirahat masuk" saat kembali.' : 'Istirahat selesai. Selamat bekerja lagi.'); } catch (err) { toast(err.message, 'bad'); } };
@@ -162,7 +162,7 @@ export default function Absen() {
   return (
     <>
       <div className="page-head">
-        <div><h1 className="h1">Absen</h1><div className="muted small">{sh ? `Shift ${sh.name} · masuk ${sh.start} (toleransi ${sh.tolerance} mnt)${sh.breakStart ? ` · istirahat ${sh.breakStart}–${sh.breakEnd}` : ''} · pulang ${sh.end}` : 'Jadwal belum diatur'}</div></div>
+        <div><h1 className="h1">Absen</h1><div className="muted small">{sh ? `Shift ${sh.name} · masuk ${sh.start} (toleransi ${sh.tolerance} mnt)${breakAllowed(sh) ? ` · istirahat ${breakAllowed(sh)} mnt` : ''} · pulang ${sh.end}` : 'Jadwal belum diatur'}</div></div>
       </div>
 
       <section className="card today" ref={cardRef}>
@@ -184,7 +184,7 @@ export default function Absen() {
             <div className="td-work-h"><span>Jam kerja hari ini</span><strong>{workText}</strong></div>
             <div className="td-bar" role="img" aria-label={`Jam kerja ${workText} dari jadwal ${sh.start}–${sh.end}`}>
               <i style={{ left: bar.left + '%', width: bar.width + '%' }} />
-              {sh.breakStart && <b style={{ left: bar.bL + '%', width: bar.bW + '%' }} title={`Istirahat ${sh.breakStart}–${sh.breakEnd}`} />}
+              {rec?.breakStart && <b style={{ left: bar.bL + '%', width: bar.bW + '%' }} title={`Istirahat ${hm(rec.breakStart)}–${rec.breakEnd ? hm(rec.breakEnd) : 'sekarang'}`} />}
             </div>
             <div className="td-scale"><span>{sh.start}</span><span>{mid}</span><span>{sh.end}</span></div>
           </div>
@@ -201,16 +201,16 @@ export default function Absen() {
           </div>
         </div>
 
-        {rec && sh?.breakStart && (rec.breakStart || !rec.checkOut) && (
+        {rec && breakAllowed(sh) > 0 && (rec.breakStart || !rec.checkOut) && (
           <div className={'td-break' + (breakRun ? ' run' : '')}>
             <div>
-              <span>Istirahat · jadwal {sh.breakStart}–{sh.breakEnd}</span>
+              <span>Istirahat · jatah {breakAllowed(sh)} menit, jam bebas</span>
               <strong>
                 {!rec.breakStart ? 'Belum istirahat'
                   : breakRun ? `Keluar ${hms(new Date(rec.breakStart))} · ${Math.round((Date.now() - new Date(rec.breakStart)) / 60000)} menit`
                     : `${hms(new Date(rec.breakStart))} – ${hms(new Date(rec.breakEnd))}`}
               </strong>
-              {rec.breakOver > 0 && <small>Lebih {rec.breakOver} menit dari jadwal</small>}
+              {rec.breakOver > 0 && <small>Lebih {rec.breakOver} menit dari jatah</small>}
             </div>
             {!rec.checkOut && !rec.breakStart && <button className="btn" onClick={() => breakAct('start')}><Icon n="clock" />Istirahat keluar</button>}
             {breakRun && <button className="btn btn-primary" onClick={() => breakAct('end')}><Icon n="check" />Istirahat masuk</button>}

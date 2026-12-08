@@ -46,7 +46,7 @@ function AttendanceDetail({ id }) {
       </div>
       <h4 className="form-sec">Check-in</h4><Geo g={r.checkIn} label="check-in" />
       <h4 className="form-sec">Istirahat</h4>
-      <p className="small">{r.breakStart ? <>{hm(r.breakStart)} – {r.breakEnd ? hm(r.breakEnd) : 'belum selesai'}{r.breakOver > 0 && <> · <span className="badge warn">lebih {r.breakOver} mnt dari jadwal</span></>}{r.earlyMin > 0 && <> · <span className="badge warn">pulang cepat {r.earlyMin} mnt</span></>}</> : <span className="muted">Tidak tercatat (jadwal istirahat shift tetap dikurangkan bila bekerja melewatinya).</span>}</p>
+      <p className="small">{r.breakStart ? <>{hm(r.breakStart)} – {r.breakEnd ? hm(r.breakEnd) : 'belum selesai'}{r.breakOver > 0 && <> · <span className="badge warn">lebih {r.breakOver} mnt dari jatah</span></>}{r.earlyMin > 0 && <> · <span className="badge warn">pulang cepat {r.earlyMin} mnt</span></>}</> : <span className="muted">Tidak tercatat (durasi istirahat shift tetap dikurangkan bila bekerja lebih dari 4 jam).</span>}</p>
       <h4 className="form-sec">Check-out</h4><Geo g={r.checkOut} label="check-out" />
       {(r.note || r.internalNote) && <div className="note">{r.note && <div>Catatan karyawan: {r.note}</div>}{r.internalNote && <div>Catatan internal: {r.internalNote}</div>}</div>}
 

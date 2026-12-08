@@ -22,7 +22,7 @@ export function seed() {
         templates: { ...WA_TEMPLATES },
       },
       checkoutInRadius: true, demoMode: true, selfieRequired: true, accuracyLimit: 100, leaveQuota: 12, sessionMin: 30,
-      lateFine: 25000, bpjsRate: 3, taxRate: 2, overtimeRate: 1.5, monthHours: 173, monthDays: 22, otMaxH: 4, otMinM: 30,
+      lateFine: 25000, lateMode: 'kejadian', lateBlock: 15, bpjsRate: 3, taxRate: 2, overtimeRate: 1.5, otMode: 'nominal', otPay: 10000, dayHours: 8, monthDays: 22, monthHours: 176, otMaxH: 4, otMinM: 30,
     },
     rolePerms: JSON.parse(JSON.stringify(DEFAULT_PERMS)),
     departments: [
@@ -42,9 +42,9 @@ export function seed() {
       { id: 'l2', name: 'Gudang Tallo', address: 'Kawasan Pergudangan Tallo, Makassar', lat: -5.10898, lng: 119.44312, radius: 150, active: true },
     ],
     shifts: [
-      { id: 's1', name: 'Reguler', start: '08:00', end: '17:00', open: '06:00', close: '12:00', tolerance: 15, earlyTol: 0, breakTol: 5, breakStart: '12:00', breakEnd: '13:00', days: [1, 2, 3, 4, 5], active: true },
-      { id: 's2', name: 'Gudang Pagi', start: '07:00', end: '15:00', open: '05:30', close: '11:00', tolerance: 10, earlyTol: 0, breakTol: 5, breakStart: '11:00', breakEnd: '11:30', days: [1, 2, 3, 4, 5, 6], active: true },
-      { id: 's3', name: 'Gudang Siang', start: '14:00', end: '22:00', open: '12:30', close: '18:00', tolerance: 10, earlyTol: 0, breakTol: 5, breakStart: '18:00', breakEnd: '18:30', days: [1, 2, 3, 4, 5, 6], active: true },
+      { id: 's1', name: 'Reguler', start: '08:00', end: '17:00', open: '06:00', close: '12:00', tolerance: 15, earlyTol: 0, breakTol: 5, breakMin: 60, breakStart: '', breakEnd: '', days: [1, 2, 3, 4, 5], active: true },
+      { id: 's2', name: 'Gudang Pagi', start: '07:00', end: '15:00', open: '05:30', close: '11:00', tolerance: 10, earlyTol: 0, breakTol: 5, breakMin: 30, breakStart: '', breakEnd: '', days: [1, 2, 3, 4, 5, 6], active: true },
+      { id: 's3', name: 'Gudang Siang', start: '14:00', end: '22:00', open: '12:30', close: '18:00', tolerance: 10, earlyTol: 0, breakTol: 5, breakMin: 30, breakStart: '', breakEnd: '', days: [1, 2, 3, 4, 5, 6], active: true },
     ],
     holidays: [
       { id: 'h1', date: '2026-12-24', name: 'Cuti Bersama Natal' },
@@ -102,8 +102,8 @@ export function seed() {
         return { at: atTime(day, t), lat, lng, accuracy: Math.round(8 + rnd() * 30), locationId: l.id, distance: Math.round(haversine(lat, lng, l.lat, l.lng)), valid: true };
       };
       const late = inOff > sh.tolerance;
-      const bs = toMin(sh.breakStart) + Math.round(rnd() * 8);
-      const allowed = toMin(sh.breakEnd) - toMin(sh.breakStart);
+      const bs = toMin(sh.start) + Math.round((toMin(sh.end) - toMin(sh.start)) / 2) - 30 + Math.round(rnd() * 60);
+      const allowed = sh.breakMin;
       const used = allowed - 5 + Math.round(rnd() * 14);
       S.attendance.push({
         id: uid('a'), employeeId: e.id, date: day, shiftId: sh.id, checkIn: g(ci), checkOut: g(co),

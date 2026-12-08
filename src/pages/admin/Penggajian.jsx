@@ -17,7 +17,7 @@ function NewPeriod({ onDone }) {
         <label className="field"><span>Periode (bulan)</span><input type="month" name="period" defaultValue={m} /></label>
         <label className="field"><span>Tanggal pembayaran</span><input type="date" name="payDate" defaultValue={`${m}-28`} /></label>
       </div>
-      <p className="hint">Sistem mengambil data kehadiran, keterlambatan, ketidakhadiran, dan lembur yang disetujui sebagai dasar perhitungan.</p>
+      <p className="hint">Sistem mengambil data kehadiran, keterlambatan, ketidakhadiran, dan lembur (otomatis dari jam check-out setelah jam pulang shift) sebagai dasar perhitungan.</p>
       <FormError msg={error} />
       <div className="form-actions"><button type="button" className="btn" onClick={close}>Batal</button><button className="btn btn-primary">Buat periode</button></div>
     </form>
@@ -46,21 +46,51 @@ function EditRecord({ pid, eid }) {
 function Components() {
   const S = store.db.settings;
   const { toast } = useUI();
+  // Satu pilihan kecil: 'kejadian' atau kelipatan menit ('5', '15', ...).
+  const [per, setPer] = useState(S.lateMode === 'blok' ? String(S.lateBlock || 15) : 'kejadian');
+  const perOpts = ['kejadian', ...new Set(['5', '10', '15', '30', '60', per === 'kejadian' ? '15' : per])].sort((a, b) => (a === 'kejadian' ? -1 : b === 'kejadian' ? 1 : a - b));
+  const [dayH, setDayH] = useState(S.dayHours ?? 8);
+  const [otMode, setOtMode] = useState(S.otMode === 'nominal' ? 'nominal' : 'kali');
+  const [days, setDays] = useState(S.monthDays ?? 22);
+  const monthH = Math.round(Number(dayH) * Number(days) * 100) / 100;
   const { onSubmit, error } = useSubmit((d) => { api.savePayrollSettings(d); toast('Komponen gaji disimpan.'); });
   return (
     <section className="card">
       <div className="card-head"><h2>Komponen &amp; tarif</h2><span className="muted small">Berlaku untuk perhitungan berikutnya</span></div>
       <form onSubmit={onSubmit} noValidate>
+        <input type="hidden" name="lateMode" value={per === 'kejadian' ? 'kejadian' : 'blok'} />
+        <input type="hidden" name="lateBlock" value={per === 'kejadian' ? '' : per} />
         <div className="grid2">
-          <label className="field"><span>Denda per keterlambatan (Rp)</span><input type="number" name="lateFine" min="0" step="1000" defaultValue={S.lateFine} /></label>
+          <div className="field"><label htmlFor="lateFine">Denda keterlambatan (Rp)</label>
+            <div className="input-addon">
+              <input id="lateFine" type="number" name="lateFine" min="0" step="1000" defaultValue={S.lateFine} />
+              <select aria-label="Denda dihitung" value={per} onChange={(ev) => setPer(ev.target.value)}>
+                {perOpts.map((o) => <option key={o} value={o}>{o === 'kejadian' ? 'per telat' : `per ${o} menit`}</option>)}
+              </select>
+            </div>
+            {per !== 'kejadian' && <small className="field-note">Telat 1–{per} mnt = 1×, {Number(per) + 1}–{per * 2} mnt = 2×, dst.</small>}
+          </div>
           <label className="field"><span>BPJS karyawan (%)</span><input type="number" name="bpjsRate" min="0" max="20" step="0.1" defaultValue={S.bpjsRate} /></label>
           <label className="field"><span>PPh 21 estimasi (%)</span><input type="number" name="taxRate" min="0" max="35" step="0.1" defaultValue={S.taxRate} /></label>
-          <label className="field"><span>Pengali lembur (× upah/jam)</span><input type="number" name="overtimeRate" min="1" max="4" step="0.1" defaultValue={S.overtimeRate} /></label>
-          <label className="field"><span>Jam kerja per bulan (pembagi upah/jam)</span><input type="number" name="monthHours" min="100" max="250" defaultValue={S.monthHours ?? 173} /></label>
-          <label className="field"><span>Hari kerja per bulan (pembagi potongan absen)</span><input type="number" name="monthDays" min="15" max="31" defaultValue={S.monthDays ?? 22} /></label>
+          <div className="field"><label htmlFor="otVal">Upah lembur</label>
+            <input type="hidden" name="otMode" value={otMode} />
+            <div className="input-addon">
+              {otMode === 'nominal'
+                ? <input key="pay" id="otVal" type="number" name="otPay" min="0" step="1000" defaultValue={S.otPay || ''} placeholder="10000" />
+                : <input key="rate" id="otVal" type="number" name="overtimeRate" min="1" max="4" step="0.1" defaultValue={S.overtimeRate} />}
+              <select aria-label="Cara hitung lembur" value={otMode} onChange={(ev) => setOtMode(ev.target.value)}>
+                <option value="nominal">Rp per jam</option>
+                <option value="kali">× upah/jam</option>
+              </select>
+            </div>
+            <small className="field-note">{otMode === 'nominal' ? 'Nominal tetap, sama untuk semua karyawan.' : 'Upah/jam = gaji pokok ÷ jam kerja per bulan.'}</small>
+          </div>
+          <label className="field"><span>Jam kerja per hari</span><input type="number" name="dayHours" min="1" max="24" step="0.5" value={dayH} onChange={(ev) => setDayH(ev.target.value)} /></label>
+          <label className="field"><span>Hari kerja per bulan (pembagi potongan absen)</span><input type="number" name="monthDays" min="1" max="31" value={days} onChange={(ev) => setDays(ev.target.value)} /></label>
           <label className="field"><span>Minimal lembur (menit)</span><input type="number" name="otMinM" min="0" max="240" defaultValue={S.otMinM ?? 30} /></label>
           <label className="field"><span>Maksimal lembur per hari (jam)</span><input type="number" name="otMaxH" min="1" max="12" defaultValue={S.otMaxH ?? 4} /></label>
         </div>
+        {otMode === 'kali' && <p className="hint">Jam kerja per bulan: {dayH || '…'} jam × {days || '…'} hari = <strong>{monthH > 0 ? monthH : '…'} jam</strong>. Upah per jam = gaji pokok ÷ {monthH > 0 ? monthH : '…'}, dipakai untuk menghitung lembur.</p>}
         <p className="hint">Tarif pajak & BPJS bersifat konfigurasi sederhana. Sesuaikan dengan regulasi dan kebijakan perusahaan yang berlaku.</p>
         <FormError msg={error} />
         <div className="form-actions"><button className="btn btn-primary">Simpan komponen</button></div>
@@ -124,9 +154,9 @@ function PeriodDetail({ id, onBack }) {
                   <td className="num">{r.present}/{r.wd}</td>
                   <td className="num">{rp(r.base)}</td>
                   <td className="num">{rp(r.allowance)}</td>
-                  <td className="num">{rp(r.overtime)}{r.overtimeHours > 0 && <span className="sub">{r.overtimeHours} jam</span>}</td>
+                  <td className="num">{rp(r.overtime)}{r.overtimeHours > 0 && <span className="sub">{r.overtimeHours.toLocaleString('id-ID')} jam</span>}</td>
                   <td className="num">{rp(r.bonus + r.adjust)}{r.adjustNote && <span className="sub" title={r.adjustNote}>{r.adjustNote.slice(0, 24)}</span>}</td>
-                  <td className="num">{rp(r.totalDed)}<span className="sub">{r.lateCount}× telat · {r.absentDays} absen</span></td>
+                  <td className="num">{rp(r.totalDed)}<span className="sub">{r.lateMode === 'blok' ? `${r.lateMin || 0} mnt telat` : `${r.lateCount}× telat`} · {r.absentDays} absen</span></td>
                   <td className="num strong">{rp(r.net)}</td>
                   <td><div className="acts">
                     {editable && <button className="btn btn-sm" onClick={() => open('Penyesuaian gaji', <EditRecord pid={id} eid={r.employeeId} />)}>Sesuaikan</button>}

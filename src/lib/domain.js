@@ -4,7 +4,8 @@ import { ymd, toMin, hm, dow, addDays, daysBetween, monthRange, dur, minNow } fr
 
 const D = () => store.db;
 
-export const REQ_TYPES = ['Izin', 'Sakit', 'Cuti', 'Lembur', 'Izin Keluar Kantor', 'Koreksi Absensi'];
+// Lembur tidak diajukan: dihitung otomatis dari jam check-out (lihat otMinOf).
+export const REQ_TYPES = ['Izin', 'Sakit', 'Cuti', 'Izin Keluar Kantor', 'Koreksi Absensi'];
 export const LEAVE_TYPES = ['Izin', 'Sakit', 'Cuti'];
 export const CORR_KINDS = ['Lupa check-in', 'Lupa check-out', 'Kesalahan jam check-in', 'Kesalahan jam check-out'];
 export const PAY_STEPS = ['Draft', 'Dalam Pemeriksaan', 'Disetujui', 'Diterbitkan', 'Dibayar'];
@@ -54,16 +55,35 @@ export function dayStatus(e, day) {
   return '—';
 }
 
-export const breakAllowed = (sh) => (sh && sh.breakStart && sh.breakEnd ? toMin(sh.breakEnd) - toMin(sh.breakStart) : 0);
+// Durasi istirahat per hari (menit). Jamnya bebas dipilih karyawan; shift lama memakai selisih jam istirahatnya.
+export const breakAllowed = (sh) => {
+  if (!sh) return 0;
+  if (sh.breakMin != null) return Number(sh.breakMin) || 0;
+  return sh.breakStart && sh.breakEnd ? toMin(sh.breakEnd) - toMin(sh.breakStart) : 0;
+};
 
 // Menit istirahat yang dipotong dari jam kerja: istirahat aktual bila tercatat,
-// jika tidak, istirahat terjadwal bila karyawan bekerja melewati jam istirahat.
+// jika tidak, durasi istirahat shift bila karyawan bekerja lebih dari 4 jam.
 export function breakTaken(r) {
   if (r.breakStart && r.breakEnd) return Math.max(0, Math.round((new Date(r.breakEnd) - new Date(r.breakStart)) / 60000));
-  const sh = shift(r.shiftId);
-  if (!sh || !sh.breakStart || !r.checkIn || !r.checkOut) return 0;
-  const a = toMin(hm(r.checkIn.at)), b = toMin(hm(r.checkOut.at));
-  return a <= toMin(sh.breakStart) && b >= toMin(sh.breakEnd) ? breakAllowed(sh) : 0;
+  if (!r.checkIn || !r.checkOut) return 0;
+  const gross = Math.round((new Date(r.checkOut.at) - new Date(r.checkIn.at)) / 60000);
+  return gross > 240 ? breakAllowed(shift(r.shiftId)) : 0;
+}
+
+// Menit lembur otomatis dari absensi (tanpa pengajuan):
+// hari kerja = check-out setelah jam selesai shift, dibatasi minimal & maksimal lembur;
+// hari libur = seluruh jam kerja bersih.
+export function otMinOf(r, e) {
+  if (!r || !r.checkIn || !r.checkOut) return 0;
+  const S = D().settings;
+  if (e && !isWorkday(e, r.date)) return durMin(r) || 0;
+  const sh = shift(r.shiftId) || (e && shift(e.shiftId));
+  if (!sh) return 0;
+  const out = toMin(hm(r.checkOut.at)) + (ymd(new Date(r.checkOut.at)) > r.date ? 1440 : 0);
+  const m = out - toMin(sh.end);
+  if (m < (S.otMinM ?? 30)) return 0;
+  return Math.min(m, (S.otMaxH ?? 4) * 60);
 }
 
 // Durasi kerja bersih (dikurangi istirahat).
@@ -93,13 +113,19 @@ export function recomputeStatus(rec) {
 export function empStats(e, from, to) {
   const today = ymd();
   const end = to < today ? to : today;
-  const s = { wd: 0, present: 0, late: 0, lateMin: 0, izin: 0, sakit: 0, cuti: 0, absent: 0, workMin: 0 };
+  const block = Math.max(1, Number(D().settings.lateBlock) || 15);
+  const s = { wd: 0, present: 0, late: 0, lateMin: 0, lateBlocks: 0, izin: 0, sakit: 0, cuti: 0, absent: 0, workMin: 0, otMin: 0 };
   for (let d = from; d <= end; d = addDays(d, 1)) {
     const rec = recOf(e.id, d);
     if (rec) {
       s.present++;
-      if (rec.status === 'Terlambat') { s.late++; s.lateMin += rec.lateMin || 0; }
+      if (rec.status === 'Terlambat') {
+        s.late++; s.lateMin += rec.lateMin || 0;
+        // Mode per blok: telat 1–15 menit = 1 blok, 16–30 menit = 2 blok, dst. (blok = settings.lateBlock).
+        s.lateBlocks += Math.max(1, Math.ceil((rec.lateMin || 0) / block));
+      }
       s.workMin += durMin(rec) || 0;
+      s.otMin += otMinOf(rec, e);
     }
     if (!isWorkday(e, d)) continue;
     s.wd++;
@@ -153,13 +179,16 @@ export function calcRecord(e, period) {
   const S = D().settings;
   const [from, to] = monthRange(period);
   const st = empStats(e, from, to);
-  const otH = D().requests
-    .filter((r) => r.employeeId === e.id && r.type === 'Lembur' && r.status === 'Disetujui' && r.start >= from && r.start <= to)
-    .reduce((s, r) => s + Math.max(0, toMin(r.endTime) - toMin(r.startTime)) / 60, 0);
+  const otH = st.otMin / 60;
   return recalc({
     employeeId: e.id, base: e.base, allowance: e.allowance,
-    overtimeHours: +otH.toFixed(2), overtime: Math.round(otH * (e.base / (S.monthHours || 173)) * S.overtimeRate),
-    bonus: 0, lateCount: st.late, lateDed: st.late * S.lateFine,
+    overtimeHours: +otH.toFixed(2), otMode: S.otMode === 'nominal' ? 'nominal' : 'kali', otPay: Number(S.otPay) || 0,
+    // Lembur: nominal tetap per jam (otPay) atau pengali × upah/jam (gaji pokok ÷ jam kerja per bulan).
+    overtime: S.otMode === 'nominal' ? Math.round(otH * (Number(S.otPay) || 0))
+      : Math.round(otH * (e.base / (S.monthHours || (S.dayHours || 8) * (S.monthDays || 22))) * S.overtimeRate),
+    bonus: 0, lateCount: st.late, lateMin: st.lateMin,
+    lateMode: S.lateMode === 'blok' ? 'blok' : 'kejadian', lateBlock: Math.max(1, Number(S.lateBlock) || 15), lateUnits: S.lateMode === 'blok' ? st.lateBlocks : st.late,
+    lateDed: (S.lateMode === 'blok' ? st.lateBlocks : st.late) * S.lateFine,
     absentDays: st.absent, absentDed: Math.round((st.absent * e.base) / (S.monthDays || 22)),
     bpjs: Math.round((e.base * S.bpjsRate) / 100), adjust: 0, adjustNote: '',
     present: st.present, wd: st.wd,

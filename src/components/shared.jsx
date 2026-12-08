@@ -139,9 +139,12 @@ export function RequestDetail({ id }) {
 export function SlipView({ p, r }) {
   const S = store.db.settings;
   const e = emp(r.employeeId);
-  const inc = [['Gaji pokok', r.base], ['Tunjangan', r.allowance], [`Uang lembur (${r.overtimeHours} jam)`, r.overtime], ['Insentif / bonus', r.bonus]];
+  const inc = [['Gaji pokok', r.base], ['Tunjangan', r.allowance], [r.otMode === 'nominal' ? `Uang lembur (${r.overtimeHours.toLocaleString('id-ID')} jam × ${rp(r.otPay)})` : `Uang lembur (${r.overtimeHours.toLocaleString('id-ID')} jam)`, r.overtime], ['Insentif / bonus', r.bonus]];
   if (r.adjust > 0) inc.push([`Penyesuaian${r.adjustNote ? ` (${r.adjustNote})` : ''}`, r.adjust]);
-  const ded = [[`Keterlambatan (${r.lateCount}×)`, r.lateDed], [`Tidak hadir (${r.absentDays} hari)`, r.absentDed], [`BPJS (${S.bpjsRate}%)`, r.bpjs], [`PPh 21 (estimasi ${S.taxRate}%)`, r.tax]];
+  const lateLabel = r.lateMode === 'blok'
+    ? `Keterlambatan (${r.lateMin || 0} menit = ${r.lateUnits}× per ${r.lateBlock} menit)`
+    : `Keterlambatan (${r.lateCount}×)`;
+  const ded = [[lateLabel, r.lateDed], [`Tidak hadir (${r.absentDays} hari)`, r.absentDed], [`BPJS (${S.bpjsRate}%)`, r.bpjs], [`PPh 21 (estimasi ${S.taxRate}%)`, r.tax]];
   if (r.adjust < 0) ded.push([`Penyesuaian${r.adjustNote ? ` (${r.adjustNote})` : ''}`, -r.adjust]);
   const T = ({ title, rows, total, totalLabel }) => (
     <table className="slip-t">

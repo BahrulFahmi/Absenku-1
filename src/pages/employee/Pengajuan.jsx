@@ -15,7 +15,7 @@ export default function Pengajuan() {
   return (
     <>
       <div className="page-head">
-        <div><h1 className="h1">Pengajuan</h1><div className="muted small">Izin, sakit, cuti, lembur, dan koreksi absensi</div></div>
+        <div><h1 className="h1">Pengajuan</h1><div className="muted small">Izin, sakit, cuti, izin keluar kantor, dan koreksi absensi</div></div>
         <button className="btn btn-primary" onClick={() => open('Buat pengajuan', <RequestForm />)}><Icon n="plus" />Buat pengajuan</button>
       </div>
       <div className="tabs" role="tablist">

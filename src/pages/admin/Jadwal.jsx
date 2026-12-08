@@ -19,13 +19,12 @@ function ShiftForm({ id }) {
         <label className="field"><span>Toleransi keterlambatan (menit)</span><input type="number" name="tolerance" min="0" max="240" defaultValue={s?.tolerance ?? 15} /></label>
         <label className="field"><span>Toleransi pulang cepat (menit)</span><input type="number" name="earlyTol" min="0" max="240" defaultValue={s?.earlyTol ?? 0} /></label>
       </div>
-      <h4 className="form-sec">Jam istirahat</h4>
+      <h4 className="form-sec">Istirahat</h4>
       <div className="grid2">
-        <label className="field"><span>Mulai istirahat</span><input type="time" name="breakStart" defaultValue={s ? s.breakStart : '12:00'} /></label>
-        <label className="field"><span>Selesai istirahat</span><input type="time" name="breakEnd" defaultValue={s ? s.breakEnd : '13:00'} /></label>
+        <label className="field"><span>Durasi istirahat (menit)</span><input type="number" name="breakMin" min="0" max="180" defaultValue={s ? breakAllowed(s) : 60} /></label>
         <label className="field"><span>Toleransi lebih istirahat (menit)</span><input type="number" name="breakTol" min="0" max="120" defaultValue={s?.breakTol ?? 5} /></label>
       </div>
-      <p className="hint">Kosongkan keduanya bila shift tanpa istirahat. Durasi istirahat dikurangkan dari jam kerja; karyawan menekan "Mulai/Selesai istirahat" di menu Absen.</p>
+      <p className="hint">Jam istirahat bebas, karyawan menekan "Istirahat keluar/masuk" di menu Absen. Isi 0 bila shift tanpa istirahat. Durasi istirahat dikurangkan dari jam kerja.</p>
       <div className="field"><span>Hari kerja</span>
         <div className="checks">
           {[1, 2, 3, 4, 5, 6, 0].map((d) => <label key={d} className="check"><input type="checkbox" name="days" value={d} defaultChecked={s ? s.days.includes(d) : d >= 1 && d <= 5} /> {DAY_NAMES[d]}</label>)}
@@ -58,7 +57,7 @@ export default function Jadwal() {
                   <td>{s.start}–{s.end}</td>
                   <td>{s.open}–{s.close}</td>
                   <td>{s.tolerance} mnt</td>
-                  <td>{s.breakStart ? <>{s.breakStart}–{s.breakEnd}<span className="sub">{breakAllowed(s)} mnt</span></> : '—'}</td>
+                  <td>{breakAllowed(s) ? <>{breakAllowed(s)} mnt<span className="sub">jam bebas</span></> : '—'}</td>
                   <td>{s.days.map((d) => DAY_NAMES[d]).join(', ')}</td>
                   <td className="num">{db.employees.filter((e) => e.active && e.shiftId === s.id).length}</td>
                   <td><Badge s={s.active ? 'Aktif' : 'Nonaktif'} /></td>

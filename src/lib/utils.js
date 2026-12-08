@@ -58,7 +58,7 @@ export function prevMonth(p) {
 export const rp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
 export function dur(min) {
   if (min == null || isNaN(min)) return '—';
-  return `${Math.floor(min / 60)}j ${pad(min % 60)}m`;
+  return `${Math.floor(min / 60)}j ${pad(min % 60)}mnt`;
 }
 export const fmtDist = (m) => (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' km');
 

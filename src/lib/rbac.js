@@ -88,5 +88,5 @@ export function canDecide(r) {
 export function actorName() {
   const u = me();
   if (!u) return 'Sistem';
-  return (u.employeeId && emp(u.employeeId)?.name) || u.username;
+  return (u.employeeId && emp(u.employeeId)?.name) || (u.roles?.includes('superadmin') ? 'Super Admin' : u.username);
 }

@@ -7,7 +7,7 @@ export const TABLES = [
   // trash: true = baris dengan deleted_at ada di Tempat Sampah (hanya Super Admin yang menerimanya dari server).
   { key: 'departments', trash: true, cols: ['id', 'name', 'active'] },
   { key: 'positions', trash: true, cols: ['id', 'name', 'active'] },
-  { key: 'shifts', trash: true, cols: ['id', 'name', 'start', 'end', 'open', 'close', 'tolerance', 'earlyTol', 'breakTol', 'breakStart', 'breakEnd', 'days', 'active'] },
+  { key: 'shifts', trash: true, cols: ['id', 'name', 'start', 'end', 'open', 'close', 'tolerance', 'earlyTol', 'breakTol', 'breakMin', 'breakStart', 'breakEnd', 'days', 'active'] },
   { key: 'locations', trash: true, cols: ['id', 'name', 'address', 'lat', 'lng', 'radius', 'active', 'access'] },
   { key: 'holidays', trash: true, cols: ['id', 'date', 'name'] },
   { key: 'employees', trash: true, cols: ['id', 'nik', 'name', 'email', 'phone', 'address', 'deptId', 'posId', 'supervisorId', 'joinDate', 'empStatus', 'active', 'shiftId', 'locationIds', 'base', 'allowance', 'bank', 'leaveQuota'], since: true },
