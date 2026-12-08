@@ -1,8 +1,47 @@
+import { useState } from 'react';
 import * as api from '../../lib/api.js';
 import { ymd, dDay } from '../../lib/utils.js';
 import { shift, deptName, DAY_NAMES, breakAllowed } from '../../lib/domain.js';
 import { Badge, Empty, FormError, Icon, useStore, useSubmit, useUI } from '../../components/ui.jsx';
 import TrashBtn from '../../components/TrashBtn.jsx';
+
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+function OffDays() {
+  const S = useStore().settings;
+  const { toast } = useUI();
+  const [mode, setMode] = useState(S.offMode === 'bergilir' ? 'bergilir' : 'serentak');
+  const days = Array.isArray(S.offDays) ? S.offDays : [0];
+  const { onSubmit, error } = useSubmit((d, fd) => { api.saveOffDays(d, fd); toast('Hari libur mingguan disimpan.'); });
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Hari libur mingguan</h2><span className="muted small">Berlaku untuk semua karyawan</span></div>
+      <form onSubmit={onSubmit} noValidate>
+        <input type="hidden" name="offMode" value={mode} />
+        <div className="seg seg-2" role="radiogroup" aria-label="Jenis hari libur">
+          {[['serentak', 'Serentak', 'Semua libur di hari yang sama'], ['bergilir', 'Bergilir', 'Tiap karyawan libur di hari berbeda']].map(([k, t, sub]) => (
+            <button key={k} type="button" role="radio" aria-checked={mode === k} className={'seg-opt' + (mode === k ? ' on' : '')} onClick={() => setMode(k)}>
+              <strong>{t}</strong><small>{sub}</small>
+            </button>
+          ))}
+        </div>
+        {mode === 'serentak' ? (
+          <div className="field"><span>Hari libur</span>
+            <div className="checks">
+              {DAY_ORDER.map((d) => <label key={d} className="check"><input type="checkbox" name="offDays" value={d} defaultChecked={days.includes(d)} /> {DAY_NAMES[d]}</label>)}
+            </div>
+          </div>
+        ) : (
+          <>
+            <label className="field" style={{ maxWidth: 260 }}><span>Jatah libur per minggu (hari)</span><input type="number" name="offPerWeek" min="1" max="3" defaultValue={S.offPerWeek || 1} /></label>
+            <p className="hint">Hari pertama karyawan tidak absen dalam minggu itu (Senin–Minggu) otomatis dihitung hari liburnya. Tidak absen lagi setelah jatah libur terpakai dihitung tidak hadir.</p>
+          </>
+        )}
+        <FormError msg={error} />
+        <div className="form-actions"><button className="btn btn-primary">Simpan hari libur</button></div>
+      </form>
+    </section>
+  );
+}
 
 function ShiftForm({ id }) {
   const { close, toast } = useUI();
@@ -25,11 +64,6 @@ function ShiftForm({ id }) {
         <label className="field"><span>Toleransi lebih istirahat (menit)</span><input type="number" name="breakTol" min="0" max="120" defaultValue={s?.breakTol ?? 5} /></label>
       </div>
       <p className="hint">Jam istirahat bebas, karyawan menekan "Istirahat keluar/masuk" di menu Absen. Isi 0 bila shift tanpa istirahat. Durasi istirahat dikurangkan dari jam kerja.</p>
-      <div className="field"><span>Hari kerja</span>
-        <div className="checks">
-          {[1, 2, 3, 4, 5, 6, 0].map((d) => <label key={d} className="check"><input type="checkbox" name="days" value={d} defaultChecked={s ? s.days.includes(d) : d >= 1 && d <= 5} /> {DAY_NAMES[d]}</label>)}
-        </div>
-      </div>
       <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" name="active" defaultChecked={s ? s.active : true} /> Shift aktif</label>
       <p className="hint">Status terlambat dihitung dari jam mulai + toleransi. Check-out sebelum jam selesai dikurangi toleransi pulang cepat ditandai "pulang cepat". Istirahat yang melewati durasi + toleransinya ditandai "lebih istirahat".</p>
       <FormError msg={error} />
@@ -49,7 +83,7 @@ export default function Jadwal() {
         <div className="card-head"><h2>Shift kerja</h2><button className="btn btn-primary btn-sm" onClick={() => open('Tambah shift', <ShiftForm />)}><Icon n="plus" />Tambah shift</button></div>
         <div className="table-wrap">
           <table className="t">
-            <thead><tr><th>Shift</th><th>Jam kerja</th><th>Jendela check-in</th><th>Toleransi</th><th>Istirahat</th><th>Hari kerja</th><th className="num">Karyawan</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Shift</th><th>Jam kerja</th><th>Jendela check-in</th><th>Toleransi</th><th>Istirahat</th><th className="num">Karyawan</th><th>Status</th><th /></tr></thead>
             <tbody>
               {db.shifts.map((s) => (
                 <tr key={s.id}>
@@ -58,7 +92,6 @@ export default function Jadwal() {
                   <td>{s.open}–{s.close}</td>
                   <td>{s.tolerance} mnt</td>
                   <td>{breakAllowed(s) ? <>{breakAllowed(s)} mnt<span className="sub">jam bebas</span></> : '—'}</td>
-                  <td>{s.days.map((d) => DAY_NAMES[d]).join(', ')}</td>
                   <td className="num">{db.employees.filter((e) => e.active && e.shiftId === s.id).length}</td>
                   <td><Badge s={s.active ? 'Aktif' : 'Nonaktif'} /></td>
                   <td><div className="acts">
@@ -94,6 +127,7 @@ export default function Jadwal() {
             </table>
           </div>
         </section>
+        <OffDays />
         <section className="card">
           <div className="card-head"><h2>Hari libur &amp; cuti bersama</h2></div>
           <form onSubmit={hol.onSubmit} noValidate className="grid2">

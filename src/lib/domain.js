@@ -33,9 +33,34 @@ export const locName = (id) => loc(id)?.name || '—';
 export const recOf = (eid, day) => D().attendance.find((a) => a.employeeId === eid && a.date === day);
 export const leaveOn = (eid, day) => D().requests.find((r) => r.employeeId === eid && r.status === 'Disetujui' && LEAVE_TYPES.includes(r.type) && r.start <= day && r.end >= day);
 export const isHoliday = (day) => D().holidays.find((h) => h.date === day);
+// Hari libur mingguan diatur perusahaan (settings.offMode):
+// 'serentak' = semua karyawan libur di hari yang sama (offDays, 0 = Minggu);
+// 'bergilir' = hari pertama karyawan tidak absen dalam minggu itu (Senin–Minggu) dianggap hari liburnya,
+//              sebanyak offPerWeek hari. Hari berikutnya yang tidak absen dihitung tidak hadir.
+export const offMode = () => (D().settings.offMode === 'bergilir' ? 'bergilir' : 'serentak');
+export function rotOffDays(e, day) {
+  const S = D().settings, n = Math.max(1, Number(S.offPerWeek) || 1);
+  const sh = shift(e.shiftId);
+  const today = ymd();
+  const mon = addDays(day, -((dow(day) + 6) % 7));
+  const out = [];
+  for (let i = 0; i < 7 && out.length < n; i++) {
+    const d = addDays(mon, i);
+    // Hanya hari yang sudah lewat (atau hari ini setelah batas check-in) yang bisa dipastikan libur.
+    const settled = d < today || (d === today && sh && minNow() > toMin(sh.close));
+    if (!settled) break;
+    if (isHoliday(d) || recOf(e.id, d) || leaveOn(e.id, d)) continue;
+    out.push(d);
+  }
+  return out;
+}
 export function isWorkday(e, day) {
   const sh = shift(e.shiftId);
-  return !!sh && sh.days.includes(dow(day)) && !isHoliday(day);
+  if (!sh || isHoliday(day)) return false;
+  const S = D().settings;
+  if (offMode() === 'bergilir') return !rotOffDays(e, day).includes(day);
+  if (Array.isArray(S.offDays)) return !S.offDays.includes(dow(day));
+  return sh.days.includes(dow(day)); // data lama: hari kerja per shift
 }
 
 // Status kehadiran per tanggal, mengikuti jadwal & aturan perusahaan.

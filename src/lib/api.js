@@ -659,7 +659,7 @@ export function saveShift(d, fd, id) {
   guard('shift.manage');
   const v = {
     name: String(d.name || '').trim(), start: d.start, end: d.end, open: d.open, close: d.close,
-    tolerance: Number(d.tolerance), earlyTol: Number(d.earlyTol || 0), breakTol: Number(d.breakTol || 0), breakMin: Number(d.breakMin || 0), breakStart: '', breakEnd: '', days: fd.getAll('days').map(Number).sort(), active: d.active === 'on',
+    tolerance: Number(d.tolerance), earlyTol: Number(d.earlyTol || 0), breakTol: Number(d.breakTol || 0), breakMin: Number(d.breakMin || 0), breakStart: '', breakEnd: '', days: [0, 1, 2, 3, 4, 5, 6], active: d.active === 'on',
   };
   if (v.name.length < 2) fail('Nama shift wajib diisi.');
   if (![v.start, v.end, v.open, v.close].every((t) => TIME_RE.test(t || ''))) fail('Semua jam wajib diisi.');
@@ -670,7 +670,6 @@ export function saveShift(d, fd, id) {
   if (!(v.breakTol >= 0 && v.breakTol <= 120)) fail('Toleransi istirahat 0–120 menit.');
   // Istirahat tanpa jam tetap: karyawan bebas memilih kapan, asal tidak melebihi durasi ini.
   if (!(Number.isInteger(v.breakMin) && v.breakMin >= 0 && v.breakMin <= 180)) fail('Durasi istirahat 0–180 menit (0 = tanpa istirahat).');
-  if (!v.days.length) fail('Pilih minimal satu hari kerja.');
   if (id) {
     const s = shift(id);
     const before = { ...s };
@@ -699,6 +698,26 @@ export function assignShift(empId, shiftId) {
   e.shiftId = shiftId;
   audit('Penugasan shift', `Karyawan ${e.name}`, `${old} → ${s.name}`);
   notify(e.id, `Jadwal kerja Anda diubah menjadi shift ${s.name} (${s.start}–${s.end}).`);
+  save();
+}
+export function saveOffDays(d, fd) {
+  guard('shift.manage');
+  const v = {
+    offMode: d.offMode === 'bergilir' ? 'bergilir' : 'serentak',
+    offDays: fd.getAll('offDays').map(Number).filter((x) => x >= 0 && x <= 6).sort(),
+    offPerWeek: Number(d.offPerWeek || db().settings.offPerWeek || 1),
+  };
+  if (v.offMode === 'serentak') {
+    if (!v.offDays.length) fail('Pilih minimal satu hari libur.');
+    if (v.offDays.length > 3) fail('Hari libur serentak maksimal 3 hari.');
+  } else {
+    v.offDays = db().settings.offDays || [0];
+    if (!(Number.isInteger(v.offPerWeek) && v.offPerWeek >= 1 && v.offPerWeek <= 3)) fail('Jatah libur bergilir 1–3 hari per minggu.');
+  }
+  const S = db().settings;
+  const before = pick(S, Object.keys(v));
+  Object.assign(S, v);
+  audit('Ubah hari libur mingguan', 'Jadwal kerja', v.offMode === 'serentak' ? 'Serentak' : `Bergilir ${v.offPerWeek} hari/minggu`, { before, after: v });
   save();
 }
 export function addHoliday(date, name) {
