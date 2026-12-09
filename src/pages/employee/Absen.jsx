@@ -44,6 +44,9 @@ function PermCard() {
 
 const STATUS_OPTS = ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Cuti', 'Tidak Hadir', 'Belum Absen'];
 const KV = ({ k, v }) => <><dt>{k}</dt><dd>{v}</dd></>;
+const LABEL = { in: 'Absen masuk', out: 'Absen pulang', otIn: 'Mulai lembur', otOut: 'Selesai lembur' };
+const FIELD = { in: 'checkIn', out: 'checkOut', otIn: 'otStart', otOut: 'otEnd' };
+const OT_WINDOW = 6 * 3600000; // lembur harus dimulai paling lambat 6 jam setelah absen pulang
 
 function Result({ R }) {
   const p = R.pos, n = R.near;
@@ -57,8 +60,8 @@ function Result({ R }) {
     rows.push(['Jarak', `${fmtDist(n.d)} (radius ${n.l.radius} m)`]);
   }
   if (p?.simulated) rows.push(['Sumber lokasi', 'Simulasi (mode demo)']);
-  const label = R.kind === 'in' ? 'Absen masuk' : 'Absen pulang';
-  const time = R.ok ? hm(R.kind === 'in' ? R.rec.checkIn.at : R.rec.checkOut.at) : '';
+  const label = LABEL[R.kind];
+  const time = R.ok ? hm(R.rec[FIELD[R.kind]].at) : '';
   return (
     <div className={'result ' + (R.ok ? 'ok' : 'bad')} role="status">
       <div className="result-head">
@@ -81,8 +84,13 @@ export default function Absen() {
   const day = ymd();
   const sh = shift(e.shiftId);
   const rec = recOf(e.id, day);
-  const kind = !rec ? 'in' : !rec.checkOut ? 'out' : null;
-  const label = kind === 'in' ? 'Absen masuk' : 'Absen pulang';
+  // Lembur yang dimulai kemarin dan belum selesai (lewat tengah malam).
+  const prevRec = recOf(e.id, addDays(day, -1));
+  const otPrev = prevRec?.otStart && !prevRec.otEnd ? prevRec : null;
+  const otRec = rec?.otStart ? rec : otPrev;
+  const canOt = !!(rec?.checkOut && !rec.otStart && !(rec.earlyMin > 0) && Date.now() - new Date(rec.checkOut.at) < OT_WINDOW);
+  const kind = otRec && !otRec.otEnd ? 'otOut' : !rec ? 'in' : !rec.checkOut ? 'out' : canOt ? 'otIn' : null;
+  const label = LABEL[kind] || '';
   const src = 'gps'; // lokasi selalu diambil otomatis dari GPS perangkat
   const [step, setStep] = useState('idle'); // idle | camera | review
   const [photo, setPhoto] = useState(null);
@@ -125,7 +133,8 @@ export default function Absen() {
       setBusy(false);
     }
   };
-  const start = () => { setResult(null); if (S.selfieRequired) setStep('camera'); else submit(null); };
+  // Lembur cukup GPS (tanpa selfie); absen masuk/pulang memakai selfie bila diwajibkan.
+  const start = () => { setResult(null); if (S.selfieRequired && (kind === 'in' || kind === 'out')) setStep('camera'); else submit(null); };
 
   const locs = e.locationIds.map(loc).filter(Boolean);
   const [from, to] = monthRange(month);
@@ -217,13 +226,29 @@ export default function Absen() {
           </div>
         )}
 
+        {otRec && (
+          <div className={'td-break' + (!otRec.otEnd ? ' run' : '')}>
+            <div>
+              <span>Lembur{otRec !== rec ? ' · dimulai kemarin' : ''}</span>
+              <strong>
+                {!otRec.otEnd ? `Mulai ${hms(new Date(otRec.otStart.at))} · ${dur(Math.round((Date.now() - new Date(otRec.otStart.at)) / 60000))}`
+                  : `${hms(new Date(otRec.otStart.at))} – ${hms(new Date(otRec.otEnd.at))} · ${dur(Math.round((new Date(otRec.otEnd.at) - new Date(otRec.otStart.at)) / 60000))}`}
+              </strong>
+              {!otRec.otEnd && <small>Tekan “Selesai lembur” saat pekerjaan selesai.</small>}
+            </div>
+          </div>
+        )}
+
+        {kind === 'otIn' && step === 'idle' && <div className="td-done"><Icon n="check" />Absen pulang tercatat. Terima kasih untuk hari ini!</div>}
         {kind && step === 'idle' && !breakRun && (
           <>
             {src === 'gps' && <PermCard />}
-            <button className="btn btn-primary btn-lg btn-block td-go" onClick={start} disabled={busy}>
-              {busy ? 'Memproses…' : label}
+            <button className={'btn btn-lg btn-block td-go' + (kind === 'otIn' ? '' : ' btn-primary')} onClick={start} disabled={busy}>
+              {busy ? 'Memproses…' : kind === 'otIn' ? <><Icon n="clock" />Mulai lembur</> : label}
             </button>
-            <p className="td-hint">Absen hanya dalam radius {radius} m dari lokasi kantor. Jam dicatat dari server ({tzLabel}).</p>
+            {kind === 'otIn'
+              ? <p className="td-hint">Tekan hanya bila Anda diminta lembur. Tanpa selfie, tetapi harus dalam radius {radius} m dari lokasi kantor.</p>
+              : <p className="td-hint">{kind === 'otOut' ? 'Selesai lembur' : 'Absen'} hanya dalam radius {radius} m dari lokasi kantor. Jam dicatat dari server ({tzLabel}).</p>}
             <p className="privacy"><Icon n="shield" />Lokasi diambil otomatis dari GPS perangkat. Kamera dan lokasi hanya aktif selama layar absen terbuka.</p>
           </>
         )}
@@ -289,7 +314,7 @@ export default function Absen() {
             <div>
               <div className="strong">{dDay(d)}</div>
               <div className="meta">
-                {r ? <>Masuk {hm(r.checkIn.at)} · Pulang {r.checkOut ? hm(r.checkOut.at) : '—'}{r.breakStart ? ` · Istirahat ${hm(r.breakStart)}–${r.breakEnd ? hm(r.breakEnd) : '…'}` : ''} · {workDur(r)}</> : 'Tidak ada catatan absensi'}
+                {r ? <>Masuk {hm(r.checkIn.at)} · Pulang {r.checkOut ? hm(r.checkOut.at) : '—'}{r.breakStart ? ` · Istirahat ${hm(r.breakStart)}–${r.breakEnd ? hm(r.breakEnd) : '…'}` : ''} · {workDur(r)}{r.otStart ? ` · Lembur ${hm(r.otStart.at)}–${r.otEnd ? hm(r.otEnd.at) : '…'}` : ''}</> : 'Tidak ada catatan absensi'}
                 {r?.status === 'Terlambat' && ` · terlambat ${r.lateMin} mnt`}
               </div>
             </div>

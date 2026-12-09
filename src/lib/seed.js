@@ -94,7 +94,9 @@ export function seed() {
       const lateRoll = rnd();
       const inOff = lateRoll < 0.15 ? Math.round(16 + rnd() * 35) : Math.round(-25 + rnd() * 35);
       const ci = toMin(sh.start) + inOff;
-      const co = toMin(sh.end) + Math.round(rnd() * 45);
+      const ot = rnd() < 0.2; // sebagian hari: lembur lewat tombol setelah absen pulang
+      const co = toMin(sh.end) + Math.round(rnd() * (ot ? 5 : 20));
+      const os = co + 2, oe = os + 60 + Math.round(rnd() * 90);
       const l = loc(e.locationIds[0]);
       const g = (t) => {
         const lat = +(l.lat + (rnd() - 0.5) * 0.0008).toFixed(6);
@@ -108,6 +110,7 @@ export function seed() {
       S.attendance.push({
         id: uid('a'), employeeId: e.id, date: day, shiftId: sh.id, checkIn: g(ci), checkOut: g(co),
         breakStart: atTime(day, bs), breakEnd: atTime(day, bs + used), breakOver: Math.max(0, used - allowed),
+        otStart: ot ? g(os) : null, otEnd: ot ? g(oe) : null,
         status: late ? 'Terlambat' : 'Hadir', lateMin: late ? inOff : 0, review: false, corrected: false, note: '',
       });
     }

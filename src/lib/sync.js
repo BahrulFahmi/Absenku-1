@@ -125,10 +125,10 @@ const rand = () => Math.random().toString(36).slice(2, 8);
 
 async function uploadFiles() {
   for (const a of store.db.attendance || []) {
-    for (const k of ['checkIn', 'checkOut']) {
+    for (const k of ['checkIn', 'checkOut', 'otStart', 'otEnd']) {
       const g = a[k];
       if (!g || typeof g.photo !== 'string' || !g.photo.startsWith('data:')) continue;
-      const path = `${a.employeeId}/${a.date}-${k === 'checkIn' ? 'masuk' : 'pulang'}-${rand()}.jpg`;
+      const path = `${a.employeeId}/${a.date}-${{ checkIn: 'masuk', checkOut: 'pulang', otStart: 'lembur-mulai', otEnd: 'lembur-selesai' }[k]}-${rand()}.jpg`;
       const { error } = await sb.storage.from('selfies').upload(path, await dataUrlBlob(g.photo), { contentType: 'image/jpeg' });
       if (error) throw new Error('Gagal mengunggah foto selfie. Periksa koneksi lalu coba lagi.');
       g.photo = 'sb:selfies/' + path;

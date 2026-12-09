@@ -48,6 +48,9 @@ function AttendanceDetail({ id }) {
       <h4 className="form-sec">Istirahat</h4>
       <p className="small">{r.breakStart ? <>{hm(r.breakStart)} – {r.breakEnd ? hm(r.breakEnd) : 'belum selesai'}{r.breakOver > 0 && <> · <span className="badge warn">lebih {r.breakOver} mnt dari jatah</span></>}{r.earlyMin > 0 && <> · <span className="badge warn">pulang cepat {r.earlyMin} mnt</span></>}</> : <span className="muted">Tidak tercatat (durasi istirahat shift tetap dikurangkan bila bekerja lebih dari 4 jam).</span>}</p>
       <h4 className="form-sec">Check-out</h4><Geo g={r.checkOut} label="check-out" />
+      <h4 className="form-sec">Lembur</h4>
+      {r.otStart ? <><Geo g={r.otStart} label="mulai lembur" />{r.otEnd ? <Geo g={r.otEnd} label="selesai lembur" /> : <p className="small"><span className="badge warn">Belum menekan “Selesai lembur”</span> Lembur tidak dihitung sampai jam selesai diisi.</p>}</>
+        : <p className="small muted">Tidak ada lembur.</p>}
       {(r.note || r.internalNote) && <div className="note">{r.note && <div>Catatan karyawan: {r.note}</div>}{r.internalNote && <div>Catatan internal: {r.internalNote}</div>}</div>}
 
       <h4 className="form-sec">Koreksi manual</h4>
@@ -55,9 +58,12 @@ function AttendanceDetail({ id }) {
         <div className="grid2">
           <label className="field"><span>Jam check-in</span><input type="time" name="inTime" defaultValue={r.checkIn ? hm(r.checkIn.at) : ''} /></label>
           <label className="field"><span>Jam check-out</span><input type="time" name="outTime" defaultValue={r.checkOut ? hm(r.checkOut.at) : ''} /></label>
+          <label className="field"><span>Mulai lembur</span><input type="time" name="otStartTime" defaultValue={r.otStart ? hm(r.otStart.at) : ''} /></label>
+          <label className="field"><span>Selesai lembur</span><input type="time" name="otEndTime" defaultValue={r.otEnd ? hm(r.otEnd.at) : ''} /></label>
         </div>
         <div className="checks" style={{ marginBottom: 12 }}>
           <label className="check"><input type="checkbox" name="clearOut" /> Hapus check-out</label>
+          {r.otStart && <label className="check"><input type="checkbox" name="clearOt" /> Hapus lembur</label>}
           {r.review && <label className="check"><input type="checkbox" name="verify" defaultChecked /> Tandai terverifikasi</label>}
         </div>
         <label className="field"><span>Alasan koreksi (wajib)</span><input name="reason" placeholder="mis. sesuai bukti rapat di luar kantor" /></label>
@@ -159,7 +165,7 @@ export default function Absensi() {
                     <td>{dDate(a.date)}</td>
                     <td>{e.name}<span className="sub">{deptName(e.deptId)}</span></td>
                     <td>{hm(a.checkIn.at)}<span className="sub">{a.checkIn.distance != null ? fmtDist(a.checkIn.distance) : 'manual'}</span></td>
-                    <td>{a.checkOut ? hm(a.checkOut.at) : '—'}</td>
+                    <td>{a.checkOut ? hm(a.checkOut.at) : '—'}{a.otStart && <div className="muted small">lembur {hm(a.otStart.at)}–{a.otEnd ? hm(a.otEnd.at) : '…'}</div>}</td>
                     <td>{workDur(a)}</td>
                     <td>{locName(a.checkIn.locationId)}</td>
                     <td><div className="row gap"><Badge s={a.status} />{a.review && <Badge s="Perlu tinjauan" />}{a.corrected && <Badge s="Dikoreksi" />}</div></td>

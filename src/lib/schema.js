@@ -13,7 +13,7 @@ export const TABLES = [
   { key: 'employees', trash: true, cols: ['id', 'nik', 'name', 'email', 'phone', 'address', 'deptId', 'posId', 'supervisorId', 'joinDate', 'empStatus', 'active', 'shiftId', 'locationIds', 'base', 'allowance', 'bank', 'leaveQuota'], since: true },
   // Akun dibuat lewat Edge Function admin-users, jadi klien hanya mengubah.
   { key: 'users', table: 'profiles', cols: ['id', 'username', 'email', 'roles', 'employeeId', 'active', 'devices', 'prefs'], noInsert: true, noDelete: true },
-  { key: 'attendance', cols: ['id', 'employeeId', 'date', 'shiftId', 'checkIn', 'checkOut', 'breakStart', 'breakEnd', 'breakOver', 'status', 'lateMin', 'earlyMin', 'review', 'corrected', 'note', 'internalNote'], returning: true, since: true },
+  { key: 'attendance', cols: ['id', 'employeeId', 'date', 'shiftId', 'checkIn', 'checkOut', 'breakStart', 'breakEnd', 'breakOver', 'otStart', 'otEnd', 'status', 'lateMin', 'earlyMin', 'review', 'corrected', 'note', 'internalNote'], returning: true, since: true },
   { key: 'requests', cols: ['id', 'employeeId', 'type', 'start', 'end', 'startTime', 'endTime', 'reason', 'attachment', 'correction', 'status', 'approverId', 'createdAt', 'history'], returning: true, since: true },
   { key: 'payroll', trash: true, cols: ['id', 'period', 'status', 'payDate', 'createdAt', 'history'] },
   // Baris slip diturunkan dari payroll[].records (lihat recordsOf).

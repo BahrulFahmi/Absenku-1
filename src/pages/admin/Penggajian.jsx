@@ -17,7 +17,7 @@ function NewPeriod({ onDone }) {
         <label className="field"><span>Periode (bulan)</span><input type="month" name="period" defaultValue={m} /></label>
         <label className="field"><span>Tanggal pembayaran</span><input type="date" name="payDate" defaultValue={`${m}-28`} /></label>
       </div>
-      <p className="hint">Sistem mengambil data kehadiran, keterlambatan, ketidakhadiran, dan lembur (otomatis dari jam check-out setelah jam pulang shift) sebagai dasar perhitungan.</p>
+      <p className="hint">Sistem mengambil data kehadiran, keterlambatan, ketidakhadiran, dan lembur (dari tombol “Mulai lembur” s.d. “Selesai lembur” yang ditekan karyawan setelah absen pulang) sebagai dasar perhitungan.</p>
       <FormError msg={error} />
       <div className="form-actions"><button type="button" className="btn" onClick={close}>Batal</button><button className="btn btn-primary">Buat periode</button></div>
     </form>

@@ -4,7 +4,7 @@ import { ymd, toMin, hm, dow, addDays, daysBetween, monthRange, dur, minNow } fr
 
 const D = () => store.db;
 
-// Lembur tidak diajukan: dihitung otomatis dari jam check-out (lihat otMinOf).
+// Lembur tidak diajukan: dicatat dengan tombol "Mulai lembur" & "Selesai lembur" setelah absen pulang (lihat otMinOf).
 export const REQ_TYPES = ['Izin', 'Sakit', 'Cuti', 'Izin Keluar Kantor', 'Koreksi Absensi'];
 export const LEAVE_TYPES = ['Izin', 'Sakit', 'Cuti'];
 export const CORR_KINDS = ['Lupa check-in', 'Lupa check-out', 'Kesalahan jam check-in', 'Kesalahan jam check-out'];
@@ -96,19 +96,19 @@ export function breakTaken(r) {
   return gross > 240 ? breakAllowed(shift(r.shiftId)) : 0;
 }
 
-// Menit lembur otomatis dari absensi (tanpa pengajuan):
-// hari kerja = check-out setelah jam selesai shift, dibatasi minimal & maksimal lembur;
+// Menit lembur (tanpa pengajuan):
+// hari kerja = "Mulai lembur" s.d. "Selesai lembur" setelah absen pulang, dibatasi minimal & maksimal lembur;
 // hari libur = seluruh jam kerja bersih.
 export function otMinOf(r, e) {
   if (!r || !r.checkIn || !r.checkOut) return 0;
   const S = D().settings;
-  if (e && !isWorkday(e, r.date)) return durMin(r) || 0;
-  const sh = shift(r.shiftId) || (e && shift(e.shiftId));
-  if (!sh) return 0;
-  const out = toMin(hm(r.checkOut.at)) + (ymd(new Date(r.checkOut.at)) > r.date ? 1440 : 0);
-  const m = out - toMin(sh.end);
-  if (m < (S.otMinM ?? 30)) return 0;
-  return Math.min(m, (S.otMaxH ?? 4) * 60);
+  // Di hari libur, seluruh jam kerja hari itu dihitung lembur.
+  const off = e && !isWorkday(e, r.date) ? durMin(r) || 0 : 0;
+  // Selain itu, lembur hanya dari tombol "Mulai lembur" sampai "Selesai lembur" setelah absen pulang.
+  if (!r.otStart?.at || !r.otEnd?.at) return off;
+  const m = Math.max(0, Math.round((new Date(r.otEnd.at) - new Date(r.otStart.at)) / 60000));
+  if (m < (S.otMinM ?? 30)) return off;
+  return off + Math.min(m, (S.otMaxH ?? 4) * 60);
 }
 
 // Durasi kerja bersih (dikurangi istirahat).

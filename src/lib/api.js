@@ -4,7 +4,7 @@
 import { store, save, setSession, persistSession, loadRaw, setSaver, emit } from './store.js';
 import { sb, loadAll, flush, commit, settle, onSyncError, configured } from './sync.js';
 import {
-  setTZ, ymd, hm, toMin, minNow, atTime, daysBetween, haversine, fmtDist, dDate, monthName, uid, fail, EMAIL_RE,
+  setTZ, ymd, hm, toMin, minNow, atTime, addDays, dur, daysBetween, haversine, fmtDist, dDate, monthName, uid, fail, EMAIL_RE,
 } from './utils.js';
 import {
   emp, dept, pos, loc, shift, empName, recOf, isWorkday, recomputeStatus, leaveRemaining, approverEmp,
@@ -218,7 +218,9 @@ export async function attend(kind, p, note = '', photo = null) {
   const e = myEmp();
   const S = db().settings;
   if (!e || !e.active) fail('Akun tidak aktif.');
-  if (S.selfieRequired && !photo) fail('Foto selfie wajib diambil sebelum absen.');
+  const ot = kind === 'otIn' || kind === 'otOut'; // lembur: tanpa selfie, tetap wajib dalam radius
+  if (ot) photo = null;
+  else if (S.selfieRequired && !photo) fail('Foto selfie wajib diambil sebelum absen.');
   if (photo) {
     if (!/^data:image\/jpeg;base64,/.test(photo.data || '') || photo.data.length > 250000) fail('Foto selfie tidak valid. Ambil ulang foto.');
     if (photo.simulated && !S.demoMode) fail('Foto simulasi tidak diizinkan.');
@@ -226,7 +228,7 @@ export async function attend(kind, p, note = '', photo = null) {
   const day = ymd(), t = new Date();
   const sh = shift(e.shiftId);
   if (!sh) fail('Anda belum memiliki jadwal kerja. Hubungi admin.');
-  if (!S.demoMode && !isWorkday(e, day)) fail('Hari ini bukan hari kerja sesuai jadwal Anda.');
+  if (!S.demoMode && kind === 'in' && !isWorkday(e, day)) fail('Hari ini bukan hari kerja sesuai jadwal Anda.');
   if (p.simulated && !S.demoMode) fail('Lokasi simulasi tidak diizinkan.');
   const locs = e.locationIds.map(loc).filter((l) => l && l.active);
   if (!locs.length) fail('Belum ada lokasi absensi aktif yang ditugaskan kepada Anda.');
@@ -240,6 +242,30 @@ export async function attend(kind, p, note = '', photo = null) {
     photo: photo ? photo.data : null, photoSimulated: !!photo?.simulated,
   };
   let rec = recOf(e.id, day);
+  if (ot) {
+    // Lembur lewat tengah malam: selesaikan lembur yang dimulai kemarin.
+    const prev = recOf(e.id, addDays(day, -1));
+    if (kind === 'otOut' && !rec?.otStart && prev?.otStart && !prev.otEnd) rec = prev;
+    if (!rec || !rec.checkOut) fail('Lakukan absen pulang terlebih dahulu sebelum mulai lembur.');
+    if (kind === 'otIn') {
+      if (rec.otStart) fail(`Lembur sudah dimulai pukul ${hm(rec.otStart.at)}.`);
+      if (rec.earlyMin > 0) fail('Lembur tidak dapat dimulai karena Anda pulang lebih awal dari jadwal.');
+      if (t - new Date(rec.checkOut.at) > 6 * 3600000) fail('Lembur harus dimulai paling lambat 6 jam setelah absen pulang.');
+      if (!inside) throw geoErr(near);
+      rec.otStart = geo;
+      audit('Mulai lembur', `Absensi ${e.name}`, `${hm(t)} di ${near.l.name} (${fmtDist(near.d)}) · ${dv.device.label}`, { ref: rec.id, device: dv.device, warn: dv.warn });
+    } else {
+      if (!rec.otStart) fail('Lembur belum dimulai.');
+      if (rec.otEnd) fail(`Lembur sudah selesai pukul ${hm(rec.otEnd.at)}.`);
+      if (!inside) throw geoErr(near);
+      rec.otEnd = geo;
+      audit('Selesai lembur', `Absensi ${e.name}`, `${hm(t)} · ${dur(Math.round((t - new Date(rec.otStart.at)) / 60000))} · ${near.l.name}`, { ref: rec.id, device: dv.device, warn: dv.warn });
+    }
+    if (p.accuracy > S.accuracyLimit) rec.review = true;
+    save();
+    await commit();
+    return { rec, near };
+  }
   if (kind === 'in') {
     if (rec) fail(`Anda sudah check-in hari ini pukul ${hm(rec.checkIn.at)}.`);
     const n = minNow(t);
@@ -387,7 +413,7 @@ export function resubmitRequest(id, reason) {
 }
 
 function snapAtt(rec) {
-  return rec ? { checkIn: rec.checkIn ? hm(rec.checkIn.at) : null, checkOut: rec.checkOut ? hm(rec.checkOut.at) : null, status: rec.status } : null;
+  return rec ? { checkIn: rec.checkIn ? hm(rec.checkIn.at) : null, checkOut: rec.checkOut ? hm(rec.checkOut.at) : null, otStart: rec.otStart ? hm(rec.otStart.at) : null, otEnd: rec.otEnd ? hm(rec.otEnd.at) : null, status: rec.status } : null;
 }
 function applyCorrection(r) {
   const e = emp(r.employeeId), day = r.start, c = r.correction;
@@ -573,10 +599,28 @@ export function adminCorrect(id, d) {
   const outAt = d.clearOut === 'on' ? null : d.outTime ? atTime(rec.date, toMin(d.outTime)) : rec.checkOut?.at;
   if (!inAt) fail('Jam check-in wajib diisi.');
   if (outAt && new Date(outAt) <= new Date(inAt)) fail('Jam check-out harus setelah jam check-in.');
+  // Jam lembur: selesai lebih kecil dari mulai berarti lewat tengah malam.
+  let otS = rec.otStart?.at || null, otE = rec.otEnd?.at || null;
+  if (d.clearOt === 'on') { otS = null; otE = null; }
+  else {
+    if (d.otStartTime) otS = atTime(rec.date, toMin(d.otStartTime));
+    if (d.otEndTime) otE = atTime(rec.date, toMin(d.otEndTime) + (d.otStartTime && toMin(d.otEndTime) <= toMin(d.otStartTime) ? 1440 : 0));
+    if (otE && !otS) fail('Isi jam mulai lembur.');
+    if (otS && !outAt) fail('Lembur hanya bisa dicatat setelah ada jam check-out.');
+    if (otS && new Date(otS) < new Date(outAt)) fail('Jam mulai lembur harus setelah jam check-out.');
+    if (otS && otE && new Date(otE) <= new Date(otS)) fail('Jam selesai lembur harus setelah jam mulai lembur.');
+  }
   const before = snapAtt(rec);
   if (d.inTime && inAt !== rec.checkIn?.at) rec.checkIn = { ...rec.checkIn, at: inAt, manual: true };
   if (!outAt) rec.checkOut = null;
   else if (outAt !== rec.checkOut?.at) rec.checkOut = { ...(rec.checkOut || { lat: null, lng: null, accuracy: null, locationId: rec.checkIn.locationId, distance: null, valid: null }), at: outAt, manual: true };
+  const blank = { lat: null, lng: null, accuracy: null, locationId: rec.checkIn.locationId, distance: null, valid: null };
+  if (!otS) { rec.otStart = null; rec.otEnd = null; }
+  else {
+    if (otS !== rec.otStart?.at) rec.otStart = { ...(rec.otStart || blank), at: otS, manual: true };
+    if (!otE) rec.otEnd = null;
+    else if (otE !== rec.otEnd?.at) rec.otEnd = { ...(rec.otEnd || blank), at: otE, manual: true };
+  }
   recomputeStatus(rec);
   rec.corrected = true;
   if (d.verify === 'on') rec.review = false;
@@ -1027,11 +1071,11 @@ export function reportData(F) {
       };
     case 'lembur':
       return {
-        cols: ['Tanggal', 'Nama', 'Jadwal pulang', 'Check-out', 'Durasi lembur (jam)'],
+        cols: ['Tanggal', 'Nama', 'Jadwal pulang', 'Mulai lembur', 'Selesai lembur', 'Durasi lembur (jam)'],
         rows: db().attendance
           .filter((a) => ids.has(a.employeeId) && inRange(a.date) && otMinOf(a, emp(a.employeeId)) > 0)
           .sort((a, b) => b.date.localeCompare(a.date))
-          .map((a) => [a.date, empName(a.employeeId), shift(a.shiftId)?.end || '—', hm(a.checkOut.at), (otMinOf(a, emp(a.employeeId)) / 60).toFixed(1)]),
+          .map((a) => [a.date, empName(a.employeeId), shift(a.shiftId)?.end || '—', a.otStart ? hm(a.otStart.at) : '—', a.otEnd ? hm(a.otEnd.at) : '—', (otMinOf(a, emp(a.employeeId)) / 60).toFixed(1)]),
       };
     case 'koreksi':
       return {
